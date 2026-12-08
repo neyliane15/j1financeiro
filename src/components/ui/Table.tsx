@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { cn } from './cn'
 
@@ -76,7 +77,7 @@ export function TD({ className, align, numeric, tone, ...rest }: TDProps) {
 }
 
 /** Linha "vazia" ocupando todas as colunas. */
-export function TEmpty({ colSpan, children = 'Nenhum registro encontrado.' }: { colSpan: number; children?: React.ReactNode }) {
+export function TEmpty({ colSpan, children = 'Nenhum registro encontrado.' }: { colSpan: number; children?: ReactNode }) {
   return (
     <tr>
       <td colSpan={colSpan} className="px-3 py-10 text-center text-sm text-muted">
