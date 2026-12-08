@@ -18,6 +18,13 @@ describe('helpers da empresa', () => {
     expect(changePct(110, 100)).toBeCloseTo(10)
     expect(changePct(-50, -100)).toBeCloseTo(50)
     expect(changePct(10, 0)).toBeNull()
+    // base irrisória (< R$ 100 ou < 1% do atual) e troca de sinal => sem %
+    expect(changePct(465_840.8, 1_100)).toBeNull()
+    expect(changePct(5_000, 50)).toBeNull()
+    expect(changePct(1_000, -500)).toBeNull()
+    expect(changePct(-1_000, 500)).toBeNull()
+    expect(changePct(50_000, 1_000)).toBe(4_900)
+    expect(changePct(0, 1_000)).toBe(-100)
     expect(ratio(1, 0)).toBeNull()
   })
   it('compactBRL e capFirst', () => {

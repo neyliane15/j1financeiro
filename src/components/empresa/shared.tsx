@@ -33,9 +33,18 @@ export function ratio(a: number, b: number): number | null {
 }
 
 /** Variação percentual entre dois valores (ex.: 4.7 => 4,7%). null quando não comparável. */
+/**
+ * Variação % entre períodos. Retorna null (badge oculta) quando a comparação não
+ * faz sentido: base anterior zero/irrisória (|base| < R$ 100 ou < 1% do valor
+ * atual) ou troca de sinal (ex.: prejuízo -> lucro). A exibição é limitada a
+ * "> 999%" pelo TrendBadge.
+ */
 export function changePct(current: number, previous: number): number | null {
-  if (!previous) return null
-  return ((current - previous) / Math.abs(previous)) * 100
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null
+  const base = Math.abs(previous)
+  if (base < 100 || base < Math.abs(current) * 0.01) return null
+  if (current !== 0 && Math.sign(current) !== Math.sign(previous)) return null
+  return ((current - previous) / base) * 100
 }
 
 /** Chaves de cache que dependem de lançamentos financeiros da empresa. */

@@ -13,6 +13,8 @@ export interface KpiCardProps {
   icon?: ReactNode
   /** variação percentual (ex.: 4.7) => TrendBadge */
   change?: number | null
+  /** sufixo da variação (default '%'; ex.: ' p.p.') */
+  changeSuffix?: string
   /** inverte cores da variação (ex.: despesas) */
   invertChange?: boolean
   /** texto pequeno abaixo do valor */
@@ -30,6 +32,7 @@ export function KpiCard({
   format = formatBRL,
   icon,
   change,
+  changeSuffix,
   invertChange,
   hint,
   variant = 'default',
@@ -67,7 +70,7 @@ export function KpiCard({
             {typeof value === 'number' ? format(value) : value}
           </span>
         )}
-        {!loading && <TrendBadge value={change} invert={invertChange} />}
+        {!loading && <TrendBadge value={change} suffix={changeSuffix} invert={invertChange} />}
       </div>
       {hint && <div className={cn('text-xs', onColored ? 'opacity-80' : 'text-muted')}>{hint}</div>}
     </Card>

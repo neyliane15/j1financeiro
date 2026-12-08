@@ -94,7 +94,10 @@ export function TrendBadge({ value, suffix = '%', invert, className }: TrendBadg
   if (value === null || value === undefined || !Number.isFinite(value)) return null
   const up = value >= 0
   const good = invert ? !up : up
-  const txt = Math.abs(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + suffix
+  // percentuais exibidos no máximo como ±999%
+  const abs = Math.abs(value)
+  const capped = abs > 999
+  const txt = (capped ? '> 999' : abs.toLocaleString('pt-BR', { maximumFractionDigits: 1 })) + suffix
   return (
     <Badge
       variant={good ? 'up' : 'down'}

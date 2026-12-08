@@ -275,6 +275,7 @@ export default function Dashboard() {
               upcoming.data!.map((u, i) => (
                 <Link
                   key={`${u.kind}-${u.id}`}
+                  title={`${u.description} — ${formatBRL(u.amount)} (${u.kind === 'pagar' ? 'a pagar' : 'a receber'})`}
                   to={u.kind === 'pagar' ? '/empresa/contas-pagar?status=aberto' : '/empresa/contas-receber?status=aberto'}
                   className={cn(
                     'relative flex min-w-[260px] flex-1 items-center gap-3 rounded-sub px-3 py-2 transition-colors hover:bg-hover',
@@ -355,7 +356,9 @@ export default function Dashboard() {
                         )}
                       </div>
                     </div>
-                    <span className="w-full truncate text-center text-[11px] text-muted">{DRE_GROUP_LABEL[it.group]}</span>
+                    <span className="w-full truncate text-center text-[11px] text-muted" title={DRE_GROUP_LABEL[it.group]}>
+                      {DRE_GROUP_LABEL[it.group]}
+                    </span>
                     <span className="-mt-1.5 text-[11px] font-medium tabular-nums text-fg/90">{compactBRL(it.value)}</span>
                   </li>
                 )

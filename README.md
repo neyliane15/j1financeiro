@@ -87,6 +87,9 @@ As variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` 
 | `npm run lint` | ESLint |
 | `npm test` | testes unitários (Vitest) |
 | `npm run typecheck` | apenas checagem de tipos |
+| `npm run test:e2e` | testes E2E (Playwright) contra um "Supabase local" sem Docker (`e2e/stack/`) |
+
+Testes SQL: `bash supabase/tests/run.sh`. Detalhes da stack E2E, casos cobertos e bugs corrigidos em [`docs/RELATORIO_TESTES.md`](docs/RELATORIO_TESTES.md).
 
 ## Deploy do frontend
 

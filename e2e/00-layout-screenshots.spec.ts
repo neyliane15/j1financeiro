@@ -81,6 +81,9 @@ test.describe('Screenshots desktop 1440x900 @2x', () => {
       await page.goto(url)
       await settle(page, heading)
       await expectNoHorizontalOverflow(page)
+      // variações percentuais absurdas (>= 1.000%) não devem aparecer (base anterior ~0)
+      const trends = await page.locator('span.tabular-nums:has(svg)').allInnerTexts()
+      expect(trends.filter((t) => /\d\.\d{3}/.test(t)), `badges em ${url}`).toEqual([])
       await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true })
     }
     // modais principais

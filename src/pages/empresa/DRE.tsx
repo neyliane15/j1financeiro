@@ -191,7 +191,12 @@ export default function DRE() {
           loading={loading}
           icon={<Percent size={18} />}
           tone={margin !== null && margin < 0 ? 'negative' : 'positive'}
-          change={margin !== null && prevMargin !== null ? (margin - prevMargin) * 100 : null}
+          change={
+            margin !== null && prevMargin !== null && Math.abs(num(prevTotals.receita_bruta)) >= 100
+              ? (margin - prevMargin) * 100
+              : null
+          }
+          changeSuffix=" p.p."
           hint="Resultado líquido ÷ receita bruta (variação em p.p.)"
         />
       </div>

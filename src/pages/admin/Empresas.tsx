@@ -290,7 +290,9 @@ export default function Empresas() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[15px] font-medium text-fg">{c.name}</span>
+                        <span className="truncate text-[15px] font-medium text-fg" title={c.name}>
+                          {c.name}
+                        </span>
                         <Badge variant={c.active ? 'success' : 'neutral'}>{c.active ? 'Ativa' : 'Inativa'}</Badge>
                         <Badge variant="info" icon={<Users size={11} />}>
                           {users.isLoading ? '…' : companyUsers.length} usuário(s)
