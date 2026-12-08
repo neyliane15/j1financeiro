@@ -286,6 +286,10 @@ export interface CompanyDashboard {
   vencidos_receber: number
   saldo_caixa_total: number
   total_clientes: number
+  /** quantidade de contas a pagar vencidas (extra do backend) */
+  qtd_vencidos_pagar?: number
+  /** quantidade de contas a receber vencidas (extra do backend) */
+  qtd_vencidos_receber?: number
 }
 
 export type RpcName =
@@ -323,9 +327,18 @@ export type AdminUsersRequest =
       user: { email: string; password: string; full_name: string; role: 'company_admin' | 'company_user' }
     }
   | { action: 'list_users' }
-  | { action: 'update_user'; user_id: UUID; full_name?: string; role?: UserRole; active?: boolean; password?: string }
+  | {
+      action: 'update_user'
+      user_id: UUID
+      full_name?: string
+      role?: UserRole
+      active?: boolean
+      password?: string
+      company_id?: UUID | null
+    }
   | { action: 'delete_user'; user_id: UUID }
   | { action: 'set_company_active'; company_id: UUID; active: boolean }
+  | { action: 'delete_company'; company_id: UUID }
 
 export interface AdminUserListItem extends Profile {
   company?: Pick<Company, 'id' | 'name' | 'active'> | null
