@@ -45,3 +45,12 @@ language sql stable as $$
 $$;
 
 grant execute on function auth.jwt(), auth.uid(), auth.role() to anon, authenticated, service_role;
+
+-- Como no Supabase hospedado: objetos criados pelo postgres no schema public
+-- recebem ALL para anon/authenticated/service_role por default privileges
+-- (inclusive EXECUTE em funções, concedido DIRETAMENTE a anon — por isso um
+-- simples "revoke ... from public" NÃO basta lá). Reproduzimos aqui para que
+-- os testes peguem grants esquecidos.
+alter default privileges in schema public grant all on tables    to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;

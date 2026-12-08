@@ -63,12 +63,12 @@ end $$;
 
 -- dados da empresa B
 insert into public.accounts_payable (company_id, description, amount, due_date, category_id)
-select 'bbbbbbbb-0000-0000-0000-000000000001', 'Aluguel B', 1000, current_date + 5, id
+select 'bbbbbbbb-0000-0000-0000-000000000001', 'Aluguel B', 1000, public.today_br() + 5, id
   from public.categories where company_id = 'bbbbbbbb-0000-0000-0000-000000000001' and name = 'Aluguel';
 insert into public.accounts_receivable (company_id, description, amount, due_date)
-values ('bbbbbbbb-0000-0000-0000-000000000001', 'Venda B', 500, current_date);
+values ('bbbbbbbb-0000-0000-0000-000000000001', 'Venda B', 500, public.today_br());
 insert into public.cash_transactions (company_id, transaction_date, description, type, amount)
-values ('bbbbbbbb-0000-0000-0000-000000000001', current_date, 'Aporte B', 'entrada', 100);
+values ('bbbbbbbb-0000-0000-0000-000000000001', public.today_br(), 'Aporte B', 'entrada', 100);
 
 -- ---------------------------------------------------------------------
 -- Usuário A1 (company_admin da empresa A)
@@ -92,38 +92,38 @@ begin
   -- insert com defaults (company_id, created_by)
   select id into v_cat from public.categories where name = 'Aluguel';
   insert into public.accounts_payable (description, amount, due_date, category_id)
-  values ('Aluguel A', 2000, current_date - 1, v_cat) returning id into v_id;
+  values ('Aluguel A', 2000, public.today_br() - 1, v_cat) returning id into v_id;
   select * into r from public.accounts_payable where id = v_id;
   assert r.company_id = 'aaaaaaaa-0000-0000-0000-000000000001', 'default company_id';
   assert r.created_by = '00000000-0000-0000-0000-0000000000a1', 'default created_by';
-  assert r.competence_date = current_date, 'default competence_date';
+  assert r.competence_date = public.today_br(), 'default competence_date';
   assert r.paid_amount is null, 'paid_amount nulo sem paid_date';
 
   -- status vencido -> pago, paid_amount default = amount
   assert (select status from public.accounts_payable_view where id = v_id) = 'vencido', 'status vencido';
   assert (select category_name from public.accounts_payable_view where id = v_id) = 'Aluguel', 'category_name';
   assert (select dre_group from public.accounts_payable_view where id = v_id) = 'despesas_operacionais', 'dre_group';
-  update public.accounts_payable set paid_date = current_date where id = v_id;
+  update public.accounts_payable set paid_date = public.today_br() where id = v_id;
   assert (select status from public.accounts_payable_view where id = v_id) = 'pago', 'status pago';
   assert (select paid_amount from public.accounts_payable where id = v_id) = 2000, 'paid_amount default';
   update public.accounts_payable set paid_date = null where id = v_id;
   assert (select paid_amount from public.accounts_payable where id = v_id) is null, 'paid_amount limpo';
-  update public.accounts_payable set paid_date = current_date, paid_amount = 1990 where id = v_id;
+  update public.accounts_payable set paid_date = public.today_br(), paid_amount = 1990 where id = v_id;
   assert (select paid_amount from public.accounts_payable where id = v_id) = 1990, 'paid_amount explícito';
 
   insert into public.accounts_payable (description, amount, due_date)
-  values ('Futuro', 10, current_date + 10) returning id into v_id;
+  values ('Futuro', 10, public.today_br() + 10) returning id into v_id;
   assert (select status from public.accounts_payable_view where id = v_id) = 'pendente', 'status pendente';
 
   -- receivables
   insert into public.accounts_receivable (description, amount, due_date)
-  values ('Receb A', 300, current_date - 3) returning id into v_id;
+  values ('Receb A', 300, public.today_br() - 3) returning id into v_id;
   assert (select status from public.accounts_receivable_view where id = v_id) = 'vencido', 'rec vencido';
-  update public.accounts_receivable set received_date = current_date where id = v_id;
+  update public.accounts_receivable set received_date = public.today_br() where id = v_id;
   assert (select status from public.accounts_receivable_view where id = v_id) = 'recebido', 'rec recebido';
   assert (select received_amount from public.accounts_receivable where id = v_id) = 300, 'received_amount default';
   insert into public.accounts_receivable (description, amount, due_date)
-  values ('Receb futuro', 300, current_date + 3) returning id into v_id;
+  values ('Receb futuro', 300, public.today_br() + 3) returning id into v_id;
   assert (select status from public.accounts_receivable_view where id = v_id) = 'pendente', 'rec pendente';
 
   insert into public.cash_transactions (description, type, amount) values ('Caixa A', 'saida', 50);
@@ -133,7 +133,7 @@ begin
   ok := false;
   begin
     insert into public.accounts_payable (company_id, description, amount, due_date)
-    values ('bbbbbbbb-0000-0000-0000-000000000001', 'hack', 1, current_date);
+    values ('bbbbbbbb-0000-0000-0000-000000000001', 'hack', 1, public.today_br());
   exception when insufficient_privilege then ok := true;
   end;
   assert ok, 'A1 não pode inserir em B';
@@ -189,7 +189,7 @@ declare ok boolean := false;
 begin
   begin
     insert into public.accounts_receivable (description, amount, due_date, category_id)
-    values ('cat B', 1, current_date, current_setting('test.cat_b')::uuid);
+    values ('cat B', 1, public.today_br(), current_setting('test.cat_b')::uuid);
   exception when foreign_key_violation then ok := true;
   end;
   assert ok, 'não pode usar categoria de outra empresa';
@@ -267,7 +267,7 @@ begin
          'categorias padrão criadas para empresa criada pelo admin';
   -- admin cria lançamento em outra empresa (company_id explícito)
   insert into public.accounts_payable (company_id, description, amount, due_date)
-  values (v_id, 'Admin insert', 1, current_date);
+  values (v_id, 'Admin insert', 1, public.today_br());
   -- admin altera role de outro usuário
   update public.profiles set role = 'company_admin' where id = '00000000-0000-0000-0000-0000000000a2';
   assert (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000a2') = 'company_admin',

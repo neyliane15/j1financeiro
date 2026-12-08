@@ -30,7 +30,7 @@ create table if not exists public.budget_items (
   company_id  uuid not null default public.current_company_id()
               references public.companies(id) on delete cascade,
   client_id   uuid not null references public.clients(id) on delete cascade,
-  item_date   date not null default current_date,
+  item_date   date not null default public.today_br(),
   description text not null,
   category    text not null default 'Material',
   supplier    text,
@@ -52,7 +52,7 @@ create table if not exists public.client_cash_entries (
   company_id     uuid not null default public.current_company_id()
                  references public.companies(id) on delete cascade,
   client_id      uuid not null references public.clients(id) on delete cascade,
-  entry_date     date not null default current_date,
+  entry_date     date not null default public.today_br(),
   category       text not null,
   description    text,
   type           public.cash_type not null,

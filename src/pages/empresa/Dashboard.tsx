@@ -395,7 +395,7 @@ export default function Dashboard() {
                 size={250}
                 thickness={30}
                 className="mx-auto"
-                caption={`Resultado ${formatBRL(resultado)} sobre receita bruta de ${formatBRL(receitaBruta)}`}
+                caption={`Resultado ${formatBRL(resultado).replace(' ', '\u00a0')} sobre receita bruta de ${formatBRL(receitaBruta).replace(' ', '\u00a0')}`}
               />
             </div>
           )}
@@ -541,15 +541,15 @@ function SummaryText({
   return (
     <div className="space-y-3 text-[13px] leading-relaxed text-fg/85">
       <p>
-        No período, a empresa teve <b className="text-white">resultado de {formatBRL(resultado)}</b> (competência) e{' '}
-        <b className="text-white">geração de caixa de {formatBRL(caixa)}</b>.
+        No período, a empresa teve <b className="text-white">resultado de <span className="whitespace-nowrap">{formatBRL(resultado)}</span></b> (competência) e{' '}
+        <b className="text-white">geração de caixa de <span className="whitespace-nowrap">{formatBRL(caixa)}</span></b>.
       </p>
       <p>
         {Math.abs(diff) < 0.01 ? (
           <>Resultado e caixa estão alinhados.</>
         ) : diff > 0 ? (
           <>
-            <b className="text-white">{formatBRL(diff)}</b> do resultado ainda não virou dinheiro
+            <b className="whitespace-nowrap text-white">{formatBRL(diff)}</b> do resultado ainda não virou dinheiro
             {conv !== null && (
               <>
                 {' '}
@@ -560,7 +560,7 @@ function SummaryText({
           </>
         ) : (
           <>
-            O caixa superou o resultado em <b className="text-white">{formatBRL(-diff)}</b> (recebimentos de meses
+            O caixa superou o resultado em <b className="whitespace-nowrap text-white">{formatBRL(-diff)}</b> (recebimentos de meses
             anteriores ou despesas ainda não pagas).
           </>
         )}

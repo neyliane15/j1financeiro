@@ -1,8 +1,13 @@
 import { formatNumber } from '@/lib/format'
 
-/** Escapa um campo CSV (separador ';'). */
+/**
+ * Escapa um campo CSV (separador ';').
+ * Textos que começam com = + - @ (ou tab/CR) são prefixados com ' para que o
+ * Excel/LibreOffice não os interprete como fórmula (CSV/formula injection).
+ */
 export function csvField(v: string | number | null | undefined): string {
-  const s = v === null || v === undefined ? '' : typeof v === 'number' ? formatNumber(v) : String(v)
+  let s = v === null || v === undefined ? '' : typeof v === 'number' ? formatNumber(v) : String(v)
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

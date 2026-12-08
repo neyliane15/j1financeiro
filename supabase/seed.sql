@@ -3,7 +3,7 @@
 --
 -- Cria a empresa "J1 Construções Demo" (id fixo abaixo) com contas a pagar,
 -- contas a receber, lançamentos avulsos de caixa, 3 clientes/obras com
--- aportes e itens de orçamento. Todas as datas são relativas a current_date
+-- aportes e itens de orçamento. Todas as datas são relativas a public.today_br()
 -- (últimos 6 meses + próximos 2), então o seed fica "atual" sempre que roda.
 --
 -- O seed NÃO cria usuários de autenticação. Para acessar os dados:
@@ -28,7 +28,7 @@ values ('00000000-0000-4000-8000-00000000d3e0', 'J1 Construções Demo',
 do $$
 declare
   c   constant uuid := '00000000-0000-4000-8000-00000000d3e0';
-  m0  constant date := date_trunc('month', current_date)::date;  -- 1º dia do mês corrente
+  m0  constant date := date_trunc('month', public.today_br())::date;  -- 1º dia do mês corrente
   r   record;
   v_due  date;
   v_paid date;
@@ -82,7 +82,7 @@ begin
     v_due := (m0 + make_interval(months => r.mes))::date + (r.dia - 1);
     v_paid := case
       when r.st = 'pago' then v_due
-      when r.st = 'auto' and v_due < current_date then v_due   -- mês corrente: o que já venceu está pago
+      when r.st = 'auto' and v_due < public.today_br() then v_due   -- mês corrente: o que já venceu está pago
       else null end;
     insert into public.accounts_payable
       (company_id, description, supplier, category_id, amount, competence_date, due_date,
@@ -135,7 +135,7 @@ begin
     v_due := (m0 + make_interval(months => r.mes))::date + (r.dia - 1);
     v_paid := case
       when r.st = 'recebido' then v_due
-      when r.st = 'auto' and v_due < current_date then v_due
+      when r.st = 'auto' and v_due < public.today_br() then v_due
       else null end;
     insert into public.accounts_receivable
       (company_id, description, customer, category_id, amount, competence_date, due_date,
@@ -159,7 +159,7 @@ begin
       ((m0 - interval '3 months')::date + 12, 'Pequenos reparos - caminhão',  'Materiais',       'saida',   1480.00),
       ((m0 - interval '2 months')::date + 3,  'Tarifa de manutenção de conta','Juros e tarifas', 'saida',     89.90),
       ((m0 - interval '1 month')::date + 8,   'Venda de ferramentas usadas',  'Vendas',          'entrada', 1200.00),
-      (least(current_date, m0 + 2),          'Combustível da frota',         'Materiais',       'saida',    640.00)
+      (least(public.today_br(), m0 + 2),          'Combustível da frota',         'Materiais',       'saida',    640.00)
     ) as t(d, descr, cat, tp, val);
 
   -- -------------------------------------------------------------------
@@ -175,7 +175,7 @@ begin
     (c, cl2, (m0 - interval '2 months')::date + 1,  'Aporte',      'Aporte etapa estrutura',        'entrada', 120000.00),
     (c, cl2, (m0 - interval '1 month')::date + 5,   'Mão de obra', 'Equipe de armação',             'saida',   18000.00),
     (c, cl3, (m0 - interval '3 months')::date + 16, 'Aporte',      'Aporte inicial',                'entrada', 45000.00),
-    (c, cl3, least(current_date, m0 + 3),           'Aporte',      'Aporte para acabamentos',       'entrada', 25000.00);
+    (c, cl3, least(public.today_br(), m0 + 3),           'Aporte',      'Aporte para acabamentos',       'entrada', 25000.00);
 
   -- -------------------------------------------------------------------
   -- Orçamento (itens comprados geram saída no caixa do cliente via trigger)

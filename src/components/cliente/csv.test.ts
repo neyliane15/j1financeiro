@@ -9,6 +9,14 @@ describe('csv', () => {
     expect(csvField('diz "oi"')).toBe('"diz ""oi"""')
     expect(csvField(null)).toBe('')
   })
+  it('neutraliza fórmulas em textos (CSV injection) sem afetar números negativos', () => {
+    expect(csvField('=HYPERLINK("http://x")')).toBe(`"'=HYPERLINK(""http://x"")"`)
+    expect(csvField('+5511999')).toBe("'+5511999")
+    expect(csvField('-cmd')).toBe("'-cmd")
+    expect(csvField('@SUM(A1)')).toBe("'@SUM(A1)")
+    expect(csvField(-10)).toBe('-10,00')
+    expect(csvField('Cimento')).toBe('Cimento')
+  })
   it('gera CSV com BOM, ; e CRLF', () => {
     const csv = buildCsv(['Data', 'Valor'], [['01/02/2026', -10]])
     expect(csv.startsWith('﻿')).toBe(true)

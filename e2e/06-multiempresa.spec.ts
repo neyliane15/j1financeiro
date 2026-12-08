@@ -5,12 +5,14 @@ let A: TestCompany
 let B: TestCompany
 let clientA = ''
 let payableA = ''
+let catA = ''
 
 test.beforeAll(async () => {
   A = await createCompany(`Empresa A ${Date.now()}`)
   B = await createCompany(`Empresa B ${Date.now()}`)
   const { client } = await signedClient(A.email, A.password)
   const mat = await categoryId(client, 'Materiais')
+  catA = mat
   const p = await client.from('accounts_payable').insert({ description: 'Segredo da A', amount: 999, due_date: '2025-02-01', category_id: mat }).select('id').single()
   expect(p.error).toBeNull()
   payableA = p.data!.id
@@ -43,7 +45,7 @@ test('UI: usuário da Empresa B não vê dados da Empresa A', async ({ page, con
 test('REST direto com o token da Empresa B', async () => {
   const { client: b, session } = await signedClient(B.email, B.password)
 
-  for (const t of ['accounts_payable', 'accounts_payable_view', 'accounts_receivable', 'clients', 'clients_view', 'client_cash_entries', 'client_cash_view', 'cash_transactions']) {
+  for (const t of ['accounts_payable', 'accounts_payable_view', 'accounts_receivable', 'clients', 'clients_view', 'client_cash_entries', 'client_cash_view', 'cash_transactions', 'budget_items']) {
     const { data, error } = await b.from(t).select('*')
     expect(error, t).toBeNull()
     expect(data, t).toEqual([])
@@ -65,7 +67,24 @@ test('REST direto com o token da Empresa B', async () => {
   const ins = await b.from('accounts_payable').insert({ company_id: A.companyId, description: 'invasão', amount: 1, due_date: '2025-01-01' })
   expect(ins.error?.code).toBe('42501')
   const insCash = await b.from('client_cash_entries').insert({ client_id: clientA, category: 'x', type: 'entrada', amount: 1 })
-  expect(insCash.error).not.toBeNull()
+  expect(insCash.error?.code).toBe('23503') // cliente de outra empresa
+
+  // referências cruzadas: categoria / cliente da A em registros da própria B
+  const insCat = await b.from('accounts_payable').insert({ description: 'cat da A', amount: 1, due_date: '2025-01-01', category_id: catA })
+  expect(insCat.error?.code).toBe('23503')
+  const insRecCli = await b.from('accounts_receivable').insert({ description: 'cli da A', amount: 1, due_date: '2025-01-01', client_id: clientA })
+  expect(insRecCli.error?.code).toBe('23503')
+  const insBudget = await b.from('budget_items').insert({ client_id: clientA, description: 'item', unit_price: 1 })
+  expect(insBudget.error?.code).toBe('23503')
+  // mover um registro próprio para a empresa A também é barrado (WITH CHECK)
+  const own = await b.from('cash_transactions').insert({ description: 'próprio', type: 'entrada', amount: 1 }).select('id').single()
+  expect(own.error).toBeNull()
+  const move = await b.from('cash_transactions').update({ company_id: A.companyId }).eq('id', own.data!.id)
+  expect(move.error?.code).toBe('42501')
+  // nenhum dado da B vazou para a A
+  const { client: aCheck } = await signedClient(A.email, A.password)
+  const { data: aCash } = await aCheck.from('cash_transactions').select('id')
+  expect(aCash).toEqual([])
 
   // RPC com p_company_id da A é ignorado para não-admin
   const flow = await b.rpc('rpc_cash_flow', { p_start: '2025-02-01', p_end: '2025-02-28', p_company_id: A.companyId })
@@ -99,10 +118,53 @@ test('REST direto com o token da Empresa B', async () => {
 })
 
 test('anônimo (só anon key) não lê nada', async () => {
-  for (const t of ['companies', 'profiles', 'accounts_payable', 'clients']) {
+  const relations = [
+    'companies', 'profiles', 'categories', 'accounts_payable', 'accounts_payable_view', 'accounts_receivable',
+    'accounts_receivable_view', 'cash_transactions', 'clients', 'clients_view', 'client_cash_entries',
+    'client_cash_view', 'budget_items',
+  ]
+  for (const t of relations) {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${t}?select=*`, { headers: { apikey: ANON_KEY } })
     expect([401, 403], t).toContain(res.status)
   }
+  // RPCs também são negadas ao anon (no Supabase o EXECUTE vem por default privileges)
+  for (const [fn, args] of [
+    ['rpc_company_dashboard', {}],
+    ['rpc_cash_flow', { p_start: '2025-01-01', p_end: '2025-12-31' }],
+    ['rpc_dre', { p_start: '2025-01-01', p_end: '2025-12-31' }],
+    ['is_admin', {}],
+  ] as const) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    })
+    expect([401, 403], fn).toContain(res.status)
+  }
+  // inserir anonimamente também é negado
+  const ins = await fetch(`${SUPABASE_URL}/rest/v1/companies`, {
+    method: 'POST',
+    headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'anon' }),
+  })
+  expect([401, 403]).toContain(ins.status)
   const fn = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, { method: 'POST', body: '{"action":"list_users"}' })
   expect(fn.status).toBe(401)
+  // a própria função recusa a anon key (não é um usuário) e tokens forjados
+  for (const token of [ANON_KEY, 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.assinatura-falsa']) {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
+      method: 'POST',
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: '{"action":"list_users"}',
+    })
+    expect(r.status).toBe(401)
+    expect(JSON.stringify(await r.json())).not.toMatch(/service_role|SERVICE_ROLE|eyJ/)
+  }
+  // CORS do preflight (chamada do navegador a partir do domínio da Vercel)
+  const pre = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://prumo.vercel.app', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization, x-client-info, apikey, content-type' },
+  })
+  expect(pre.ok).toBe(true)
+  expect(pre.headers.get('access-control-allow-headers') ?? '').toMatch(/authorization/i)
 })

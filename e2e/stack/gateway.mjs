@@ -2,12 +2,13 @@
 //
 //   /rest/v1/*          -> PostgREST
 //   /auth/v1/*          -> mini-GoTrue implementado aqui (senha com scrypt, JWT HS256)
-//   /functions/v1/<fn>  -> Edge Function real rodando em Deno (verify_jwt = true)
+//   /functions/v1/<fn>  -> Edge Function real rodando em Deno (verify_jwt conforme supabase/config.toml)
 //
 // O acesso ao banco do mini-GoTrue é feito via `psql` (variáveis psql com
 // quoting seguro :'var'), conectando como superusuário ao cluster de teste.
 // SOMENTE PARA TESTES — não é o GoTrue real.
 import http from 'node:http'
+import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import {
@@ -25,6 +26,17 @@ const PG_HOST = process.env.E2E_PG_HOST || '127.0.0.1'
 const PG_DB = process.env.E2E_PG_DB || 'postgres'
 const ACCESS_TTL = Number(process.env.E2E_JWT_EXPIRY || 3600)
 const FUNCTIONS = { 'admin-users': FN_PORT }
+// verify_jwt de cada função, lido de supabase/config.toml (como o Supabase faz no deploy)
+const FN_VERIFY_JWT = (() => {
+  const out = {}
+  try {
+    const toml = fs.readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8')
+    for (const m of toml.matchAll(/\[functions\.([\w-]+)\][^[]*?verify_jwt\s*=\s*(true|false)/g)) out[m[1]] = m[2] === 'true'
+  } catch {
+    /* sem config: verify_jwt = true */
+  }
+  return out
+})()
 const LOG = process.env.E2E_GATEWAY_LOG === '1'
 
 // ---------------------------------------------------------------------------
@@ -443,8 +455,8 @@ const server = http.createServer(async (req, res) => {
       const name = url.pathname.split('/')[3]
       const port = FUNCTIONS[name]
       if (!port) return send(req, res, 404, { code: 'NOT_FOUND', message: 'Requested function was not found' })
-      if (req.method !== 'OPTIONS') {
-        // verify_jwt = true (supabase/config.toml)
+      if (req.method !== 'OPTIONS' && FN_VERIFY_JWT[name] !== false) {
+        // verify_jwt lido de supabase/config.toml (padrão do Supabase: true)
         const claims = verifyJwt(bearer(req))
         if (!claims) return send(req, res, 401, { code: 401, message: 'Invalid JWT' })
       }

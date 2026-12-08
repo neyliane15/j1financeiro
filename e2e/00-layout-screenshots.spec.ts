@@ -81,9 +81,11 @@ test.describe('Screenshots desktop 1440x900 @2x', () => {
       await page.goto(url)
       await settle(page, heading)
       await expectNoHorizontalOverflow(page)
-      // variações percentuais absurdas (>= 1.000%) não devem aparecer (base anterior ~0)
+      // variações percentuais absurdas (> 900%, inclusive "> 999%") não devem aparecer (base anterior ~0)
       const trends = await page.locator('span.tabular-nums:has(svg)').allInnerTexts()
-      expect(trends.filter((t) => /\d\.\d{3}/.test(t)), `badges em ${url}`).toEqual([])
+      const pcts = trends.map((t) => /([\d.]+)(?:,\d+)?\s*%/.exec(t)).filter(Boolean).map((m) => Number(m![1].replace(/\./g, '')))
+      expect(trends.filter((t) => /\d\.\d{3}|>\s*999/.test(t)), `badges em ${url}`).toEqual([])
+      expect(pcts.filter((n) => n > 900), `badges > 900% em ${url}`).toEqual([])
       await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true })
     }
     // modais principais

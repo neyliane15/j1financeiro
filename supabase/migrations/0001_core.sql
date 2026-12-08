@@ -24,6 +24,25 @@ create type public.cash_type as enum ('entrada', 'saida');
 create type public.budget_status as enum ('orcado', 'comprado', 'cancelado');
 
 -- ---------------------------------------------------------------------
+-- "Hoje" no fuso do Brasil. O banco do Supabase roda em UTC: usar
+-- current_date faria uma conta que vence hoje aparecer como "vencida"
+-- a partir das 21h (horário de Brasília) e os defaults de data
+-- gravarem o dia seguinte. Use SEMPRE public.today_br() no lugar de
+-- current_date (defaults, views de status, RPCs).
+-- ---------------------------------------------------------------------
+create or replace function public.today_br()
+returns date
+language sql
+stable
+set search_path = ''
+as $$
+  select (now() at time zone 'America/Sao_Paulo')::date;
+$$;
+
+revoke all on function public.today_br() from public, anon;
+grant execute on function public.today_br() to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
 -- companies
 -- ---------------------------------------------------------------------
 create table public.companies (
@@ -105,12 +124,12 @@ as $$
      and p.active;
 $$;
 
-revoke all on function public.is_admin() from public;
-revoke all on function public.current_company_id() from public;
-revoke all on function public.current_user_role() from public;
-grant execute on function public.is_admin() to anon, authenticated, service_role;
-grant execute on function public.current_company_id() to anon, authenticated, service_role;
-grant execute on function public.current_user_role() to anon, authenticated, service_role;
+revoke all on function public.is_admin() from public, anon;
+revoke all on function public.current_company_id() from public, anon;
+revoke all on function public.current_user_role() from public, anon;
+grant execute on function public.is_admin() to authenticated, service_role;
+grant execute on function public.current_company_id() to authenticated, service_role;
+grant execute on function public.current_user_role() to authenticated, service_role;
 
 -- ---------------------------------------------------------------------
 -- Trigger: cria o profile quando um usuário é criado em auth.users.

@@ -2,5 +2,9 @@
 project_id = "j1financeiro"
 
 [functions.admin-users]
-# O gateway exige um JWT válido; a função ainda confere profiles.role = 'admin'.
-verify_jwt = true
+# A própria função valida o token do chamador (auth.getUser) e exige
+# profiles.role = 'admin' ativo. Com verify_jwt = false ela funciona tanto
+# com as chaves legadas (anon/service_role) quanto com as novas chaves de
+# assinatura JWT / publishable keys do Supabase (o gateway não precisa
+# conhecer o segredo). Requisições sem token válido recebem 401 da função.
+verify_jwt = false

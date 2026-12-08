@@ -261,7 +261,11 @@ export default function Orcamento() {
             <EmptyState title="Sem itens no orçamento" description="Adicione itens para ver a distribuição." />
           ) : (
             <div className="overflow-x-auto">
-              <ul className="flex min-w-[420px] gap-3" aria-label="Orçamento por categoria">
+              <ul
+                className="flex gap-3"
+                style={{ minWidth: byCategory.length * 96 }}
+                aria-label="Orçamento por categoria"
+              >
                 {byCategory.map((c, idx) => {
                   const share = pct(c.total, kpis.orcado)
                   const style = BAR_STYLES[idx % BAR_STYLES.length]

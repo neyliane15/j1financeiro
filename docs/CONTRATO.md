@@ -64,15 +64,15 @@ Enums:
 ### profiles
 `id uuid pk references auth.users on delete cascade`, `company_id uuid references companies on delete cascade` (null só para admin), `full_name text`, `email text`, `role user_role not null default 'company_user'`, `active boolean default true`, `created_at timestamptz default now()`
 
-Helpers SQL (security definer, stable): `public.is_admin() returns boolean`, `public.current_company_id() returns uuid`.
+Helpers SQL (security definer, stable): `public.is_admin() returns boolean`, `public.current_company_id() returns uuid`. "Hoje" = `public.today_br()` (data em America/Sao_Paulo; o banco do Supabase roda em UTC) — usado em defaults de datas, status "vencido" e no dashboard.
 
 ### categories
 `id uuid pk`, `company_id uuid not null`, `name text not null`, `type category_type not null`, `dre_group dre_group not null`, `created_at`.
 Ao criar uma empresa, trigger cria categorias padrão (ex.: Vendas/receita_bruta, Serviços/receita_bruta, Impostos sobre vendas/deducoes, Materiais/custos, Mão de obra/custos, Aluguel/despesas_operacionais, Salários/despesas_operacionais, Marketing/despesas_operacionais, Rendimentos/receitas_financeiras, Juros e tarifas/despesas_financeiras, IRPJ/CSLL/impostos).
 
 ### accounts_payable (Contas a Pagar)
-`id uuid pk`, `company_id uuid not null default current_company_id()`, `description text not null`, `supplier text`, `category_id uuid references categories`, `amount numeric(14,2) not null check (amount > 0)`, `competence_date date not null default current_date`, `due_date date not null`, `paid_date date`, `paid_amount numeric(14,2)`, `payment_method text`, `notes text`, `created_by uuid default auth.uid()`, `created_at timestamptz default now()`.
-View `accounts_payable_view` (security_invoker = on) = tabela + `category_name`, `dre_group`, `status` (`'pago'` se paid_date not null; `'vencido'` se due_date < current_date; senão `'pendente'`).
+`id uuid pk`, `company_id uuid not null default current_company_id()`, `description text not null`, `supplier text`, `category_id uuid references categories`, `amount numeric(14,2) not null check (amount > 0)`, `competence_date date not null default public.today_br()`, `due_date date not null`, `paid_date date`, `paid_amount numeric(14,2)`, `payment_method text`, `notes text`, `created_by uuid default auth.uid()`, `created_at timestamptz default now()`.
+View `accounts_payable_view` (security_invoker = on) = tabela + `category_name`, `dre_group`, `status` (`'pago'` se paid_date not null; `'vencido'` se due_date < public.today_br(); senão `'pendente'`).
 
 ### accounts_receivable (Contas a Receber)
 Igual a payable, trocando `supplier`→`customer`, `paid_date`→`received_date`, `paid_amount`→`received_amount`; opcional `client_id uuid references clients on delete set null`.
@@ -83,12 +83,12 @@ View `accounts_receivable_view` com `status` (`'recebido' | 'vencido' | 'pendent
 View `clients_view` (security_invoker) = clients + `total_entradas`, `total_saidas`, `saldo`, `total_orcado` (soma de budget_items não cancelados), `total_comprado`.
 
 ### client_cash_entries (Caixa do Cliente)
-`id uuid pk`, `company_id uuid not null default current_company_id()`, `client_id uuid not null references clients on delete cascade`, `entry_date date not null default current_date`, `category text not null`, `description text`, `type cash_type not null`, `amount numeric(14,2) not null check (amount > 0)`, `budget_item_id uuid references budget_items on delete cascade` (preenchido quando a saída vem do orçamento), `created_by uuid default auth.uid()`, `created_at`.
+`id uuid pk`, `company_id uuid not null default current_company_id()`, `client_id uuid not null references clients on delete cascade`, `entry_date date not null default public.today_br()`, `category text not null`, `description text`, `type cash_type not null`, `amount numeric(14,2) not null check (amount > 0)`, `budget_item_id uuid references budget_items on delete cascade` (preenchido quando a saída vem do orçamento), `created_by uuid default auth.uid()`, `created_at`.
 View `client_cash_view` (security_invoker): colunas da tabela + `entrada` (amount se entrada senão 0), `saida` (amount se saída senão 0), `valor` (amount com sinal: +entrada / −saida), `caixa` (saldo acumulado por cliente: `sum(valor) over (partition by client_id order by entry_date, created_at, id)`).
 Colunas da tela: **Data, Categoria, Descrição, Entrada, Saída, Valor, Caixa**.
 
 ### budget_items (Orçamento)
-`id uuid pk`, `company_id uuid not null default current_company_id()`, `client_id uuid not null references clients on delete cascade`, `item_date date not null default current_date`, `description text not null` (item), `category text not null default 'Material'`, `supplier text`, `quantity numeric(14,3) not null default 1 check (quantity > 0)`, `unit_price numeric(14,2) not null check (unit_price >= 0)`, `total numeric(14,2) generated always as (round(quantity*unit_price,2)) stored`, `status budget_status not null default 'comprado'`, `notes text`, `created_by`, `created_at`.
+`id uuid pk`, `company_id uuid not null default current_company_id()`, `client_id uuid not null references clients on delete cascade`, `item_date date not null default public.today_br()`, `description text not null` (item), `category text not null default 'Material'`, `supplier text`, `quantity numeric(14,3) not null default 1 check (quantity > 0)`, `unit_price numeric(14,2) not null check (unit_price >= 0)`, `total numeric(14,2) generated always as (round(quantity*unit_price,2)) stored`, `status budget_status not null default 'comprado'`, `notes text`, `created_by`, `created_at`.
 **Regra:** trigger em budget_items mantém UMA saída em client_cash_entries (`budget_item_id = id`, `type='saida'`, `category = category`, `description = 'Orçamento: ' || description`, `entry_date = item_date`, `amount = total`) enquanto `status = 'comprado'` e `total > 0`; se mudar para `orcado`/`cancelado` ou total 0, remove a saída; update sincroniza; delete remove (cascade). Ou seja: itens comprados **abatem o caixa do cliente**.
 Lançamentos de caixa com `budget_item_id` não podem ser editados/excluídos direto pela tela (o frontend desabilita; o backend bloqueia via trigger, exceto quando a mudança vem do trigger do orçamento).
 

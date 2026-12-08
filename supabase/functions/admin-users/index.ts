@@ -16,7 +16,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-region",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
@@ -115,7 +115,9 @@ async function createCompanyUser(admin: SupabaseClient, body: Body) {
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name: fullName, company_id: companyId, role },
+      // user_metadata é editável pelo próprio usuário: só o nome vai nele.
+      // Empresa e papel ficam em app_metadata (só o service role grava).
+      user_metadata: { full_name: fullName },
       app_metadata: { company_id: companyId, role },
     });
     if (authErr || !created?.user) {
@@ -332,6 +334,6 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message }, err.status);
     console.error(err);
-    return json({ error: err instanceof Error ? err.message : "Erro interno" }, 500);
+    return json({ error: "Erro interno ao processar a solicitação" }, 500);
   }
 });

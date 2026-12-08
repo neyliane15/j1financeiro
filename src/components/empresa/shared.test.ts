@@ -23,7 +23,9 @@ describe('helpers da empresa', () => {
     expect(changePct(5_000, 50)).toBeNull()
     expect(changePct(1_000, -500)).toBeNull()
     expect(changePct(-1_000, 500)).toBeNull()
-    expect(changePct(50_000, 1_000)).toBe(4_900)
+    // base < 10% do atual (variação > 900%) não informa nada: badge oculta
+    expect(changePct(50_000, 1_000)).toBeNull()
+    expect(changePct(50_000, 5_000)).toBe(900)
     expect(changePct(0, 1_000)).toBe(-100)
     expect(ratio(1, 0)).toBeNull()
   })

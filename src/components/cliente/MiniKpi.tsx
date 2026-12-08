@@ -20,7 +20,7 @@ export function MiniKpi({
     <Card variant="subtle" className="flex flex-col justify-between gap-3">
       <StatLabel tone={tone}>{label}</StatLabel>
       <div>
-        <span className={cn('block text-lg font-semibold tabular-nums sm:text-xl', valueClass)}>{value}</span>
+        <span className={cn('block whitespace-nowrap text-base font-semibold tabular-nums min-[400px]:text-lg sm:text-xl', valueClass)}>{value}</span>
         {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
       </div>
     </Card>

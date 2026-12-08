@@ -46,7 +46,7 @@ insert into public.cash_transactions (company_id, transaction_date, description,
 -- dashboard: conta a pagar pendente com vencimento no último dia do mês corrente
 insert into public.accounts_payable (company_id, description, amount, competence_date, due_date)
 values ('c3000000-0000-0000-0000-00000000000a', 'P-mes', 123.45, '2024-06-01',
-        (date_trunc('month', current_date) + interval '1 month - 1 day')::date);
+        (date_trunc('month', public.today_br()) + interval '1 month - 1 day')::date);
 insert into public.clients (company_id, name, active) values
   ('c3000000-0000-0000-0000-00000000000a', 'Obra ativa', true),
   ('c3000000-0000-0000-0000-00000000000a', 'Obra inativa', false);

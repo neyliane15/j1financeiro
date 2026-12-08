@@ -59,7 +59,7 @@ create table public.accounts_payable (
   supplier         text,
   category_id      uuid references public.categories (id) on delete set null,
   amount           numeric(14,2) not null check (amount > 0),
-  competence_date  date not null default current_date,
+  competence_date  date not null default public.today_br(),
   due_date         date not null,
   paid_date        date,
   paid_amount      numeric(14,2) check (paid_amount is null or paid_amount >= 0),
@@ -86,7 +86,7 @@ create table public.accounts_receivable (
   customer         text,
   category_id      uuid references public.categories (id) on delete set null,
   amount           numeric(14,2) not null check (amount > 0),
-  competence_date  date not null default current_date,
+  competence_date  date not null default public.today_br(),
   due_date         date not null,
   received_date    date,
   received_amount  numeric(14,2) check (received_amount is null or received_amount >= 0),
@@ -113,7 +113,7 @@ create table public.cash_transactions (
   id                uuid primary key default gen_random_uuid(),
   company_id        uuid not null default public.current_company_id()
                     references public.companies (id) on delete cascade,
-  transaction_date  date not null default current_date,
+  transaction_date  date not null default public.today_br(),
   description       text not null,
   category_id       uuid references public.categories (id) on delete set null,
   type              public.cash_type not null,
@@ -213,7 +213,7 @@ select
   c.dre_group as dre_group,
   case
     when ap.paid_date is not null then 'pago'
-    when ap.due_date < current_date then 'vencido'
+    when ap.due_date < public.today_br() then 'vencido'
     else 'pendente'
   end::text   as status
 from public.accounts_payable ap
@@ -227,7 +227,7 @@ select
   c.dre_group as dre_group,
   case
     when ar.received_date is not null then 'recebido'
-    when ar.due_date < current_date then 'vencido'
+    when ar.due_date < public.today_br() then 'vencido'
     else 'pendente'
   end::text   as status
 from public.accounts_receivable ar

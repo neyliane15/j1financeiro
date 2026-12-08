@@ -26,58 +26,154 @@ supabase/
   seed.sql                dados de exemplo (opcional)
 ```
 
-## 1. Configuração
+## Colocando em produção (Supabase + Vercel) — passo a passo
 
-Requisitos: Node.js 18+ (recomendado 20/22) e um projeto no [Supabase](https://supabase.com).
+Siga **na ordem**. Tempo estimado: 20–30 minutos. Você precisa de uma conta no
+[Supabase](https://supabase.com), uma na [Vercel](https://vercel.com) e o código
+deste projeto num repositório do GitHub.
+
+### Passo 1 — Criar o projeto no Supabase
+
+1. No painel do Supabase clique em **New project**, escolha um nome, uma senha
+   forte para o banco e a região **South America (São Paulo)**.
+2. Aguarde o projeto ficar pronto (1–2 minutos).
+3. Em **Project Settings → API** (ou **API Keys**) anote:
+   - **Project URL** (ex.: `https://abcd1234.supabase.co`);
+   - a chave **anon public** (ou a *publishable key* `sb_publishable_...`).
+   Essas duas são públicas (vão para o navegador). **Nunca** use a `service_role`
+   / *secret key* no frontend.
+
+### Passo 2 — Criar o banco (migrations)
+
+As migrations ficam em `supabase/migrations/` e devem ser aplicadas **uma única
+vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` →
+`0004_relatorios.sql`.
+
+**Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 4 migrations juntas,
+já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
+
+**Opção A2 — pelo painel, arquivo por arquivo:**
+1. Abra **SQL Editor → New query**.
+2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
+   **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
+   "Success. No rows returned".
+3. Repita (nova query) para `0002`, `0003` e `0004`, nessa ordem.
+4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
+   respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
+   esperado — cada arquivo só roda uma vez).
+
+**Opção B — Supabase CLI:**
+```bash
+npx supabase login
+npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
+npx supabase db push                              # aplica 0001..0004 em ordem
+```
+
+Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
+demonstração "J1 Construções Demo" (veja o cabeçalho do arquivo para vincular um
+usuário a ela). Não rode em produção real se não quiser dados de exemplo.
+
+> O "hoje" do sistema (status **vencido**, datas padrão, cards do mês) é calculado
+> no fuso de **Brasília** pela função `public.today_br()` — o banco do Supabase roda
+> em UTC, mas uma conta que vence hoje só fica "vencida" amanhã, no horário do Brasil.
+
+### Passo 3 — Publicar a Edge Function `admin-users`
+
+É ela que cria empresas e usuários a partir da tela **Admin** (precisa da chave
+*service role*, que existe apenas no servidor do Supabase). Pelo terminal, na
+pasta do projeto:
+
+```bash
+npx supabase login                                # se ainda não fez
+npx supabase link --project-ref SEU_PROJECT_REF
+npx supabase functions deploy admin-users
+```
+
+**Sem terminal (pelo painel):** em **Edge Functions → Deploy a new function →
+Via Editor**, dê o nome exato `admin-users`, apague o código de exemplo, cole todo
+o conteúdo de `supabase/functions/admin-users/index.ts` e clique em **Deploy**.
+Depois, nos detalhes da função, desligue **Verify JWT with legacy secret**
+(equivale ao `verify_jwt = false` do `config.toml`).
+
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` são injetadas
+  automaticamente pelo Supabase — **não** é preciso cadastrar segredos.
+- O arquivo `supabase/config.toml` já define `verify_jwt = false` para essa
+  função: a própria função valida o token do usuário e exige que ele seja
+  **admin** ativo (qualquer outro recebe 401/403). Isso a deixa compatível com as
+  chaves novas e legadas do Supabase.
+- Confira em **Edge Functions** no painel que `admin-users` aparece como *Active*.
+
+### Passo 4 — Configurar a autenticação
+
+Em **Authentication**:
+1. **Sign In / Providers → Email**: mantenha *Email* habilitado e **desligue
+   "Allow new users to sign up"** (cadastro público). Os usuários são criados
+   apenas pelo administrador, na tela Admin.
+2. **URL Configuration**: preencha **Site URL** com o endereço do site na Vercel
+   (ex.: `https://prumo.vercel.app`) — você o terá no Passo 6; volte aqui depois.
+   Se usar domínio próprio, adicione-o também em **Redirect URLs**.
+
+### Passo 5 — Criar o primeiro administrador
+
+1. **Authentication → Users → Add user → Create new user**: informe e-mail e
+   senha (mínimo 8 caracteres) e marque **Auto Confirm User**.
+2. Abra `supabase/bootstrap_admin.sql`, troque `admin@exemplo.com.br` pelo e-mail
+   do passo anterior, cole no **SQL Editor** e clique em **Run**. O resultado
+   mostra o usuário com `role = admin`.
+
+### Passo 6 — Publicar o frontend na Vercel
+
+1. Na Vercel: **Add New → Project** e importe o repositório do GitHub.
+2. *Framework Preset*: **Vite** (detectado automaticamente; o `vercel.json` do
+   projeto já define build `npm run build`, saída `dist` e o *rewrite* de SPA
+   para que links como `/empresa/dre` funcionem ao recarregar a página).
+3. Em **Environment Variables** cadastre (para *Production* e *Preview*):
+
+   | Nome | Valor |
+   |---|---|
+   | `VITE_SUPABASE_URL` | Project URL do Passo 1 |
+   | `VITE_SUPABASE_ANON_KEY` | chave anon / publishable do Passo 1 |
+
+4. Clique em **Deploy**. Ao terminar, copie a URL do site e coloque-a no
+   **Site URL** do Supabase (Passo 4.2).
+   > Variáveis `VITE_*` são lidas **no build**: se alterá-las depois, faça um
+   > *Redeploy* na Vercel.
+
+### Passo 7 — Primeiro acesso
+
+1. Abra o site, entre com o administrador → você cai em **Admin → Empresas &
+   Usuários**.
+2. Clique em **Nova empresa**, preencha os dados da empresa e do primeiro usuário
+   (perfil *Administrador da empresa*). A senha gerada aparece uma única vez —
+   copie e envie ao usuário.
+3. O usuário da empresa entra no mesmo site e vai direto para **Empresa → Visão
+   geral**. Cada empresa só enxerga os próprios dados (garantido pelo banco, via RLS).
+
+### Problemas comuns
+
+| Sintoma | Causa provável |
+|---|---|
+| Tela de login avisa "Supabase não configurado" | Variáveis `VITE_*` ausentes na Vercel (ou sem *Redeploy* após cadastrá-las). |
+| "E-mail ou senha inválidos." | Senha errada, ou o usuário não foi confirmado (marque *Auto Confirm User*). |
+| "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
+| Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
+| Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Desenvolvimento local
+
+Requisitos: Node.js 18+ (recomendado 20/22).
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env      # preencha com a URL e a anon key de um projeto Supabase
+npm run dev
 ```
 
-Preencha o `.env` com os dados de **Project Settings → API** do Supabase:
+> Sem essas variáveis a aplicação abre, mas a tela de login exibe um aviso e o
+> acesso fica desabilitado.
 
-```
-VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co
-VITE_SUPABASE_ANON_KEY=sua-anon-key
-```
-
-> Sem essas variáveis a aplicação abre normalmente, mas a tela de login exibe um aviso e o acesso fica desabilitado.
-
-## 2. Banco de dados (migrations)
-
-As migrations ficam em `supabase/migrations/` e devem ser aplicadas **em ordem** (`0001` → `0004`).
-
-**Opção A — SQL Editor (painel do Supabase):** abra cada arquivo, copie o conteúdo e execute no *SQL Editor*, na ordem numérica.
-
-**Opção B — Supabase CLI:**
-
-```bash
-npm i -g supabase            # ou: npx supabase ...
-supabase login
-supabase link --project-ref SEU_PROJECT_REF
-supabase db push             # aplica as migrations pendentes
-```
-
-Opcional: execute `supabase/seed.sql` no SQL Editor para carregar dados de exemplo.
-
-## 3. Edge Function `admin-users`
-
-Usada pela tela **Admin → Empresas & Usuários** para criar empresas/usuários (requer a *service role key*, que fica apenas no servidor).
-
-```bash
-supabase functions deploy admin-users
-```
-
-As variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já são injetadas automaticamente pelo Supabase nas Edge Functions. A função valida que o chamador é `admin`.
-
-## 4. Primeiro administrador
-
-1. No painel do Supabase, em **Authentication → Users → Add user**, crie um usuário com e-mail e senha (marque *Auto Confirm User*).
-2. Abra `supabase/bootstrap_admin.sql`, troque o e-mail pelo do usuário criado e execute no SQL Editor. O script promove esse usuário a `admin`.
-3. Faça login: o administrador é direcionado para `/admin/empresas`, onde cadastra empresas e seus usuários. Usuários de empresa entram em `/empresa`.
-
-## 5. Scripts npm
+## Scripts npm
 
 | Script | Descrição |
 |---|---|
@@ -91,7 +187,4 @@ As variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` 
 
 Testes SQL: `bash supabase/tests/run.sh`. Detalhes da stack E2E, casos cobertos e bugs corrigidos em [`docs/RELATORIO_TESTES.md`](docs/RELATORIO_TESTES.md).
 
-## Deploy do frontend
-
-O build é estático (`dist/`). Pode ser publicado em Vercel, Netlify, Cloudflare Pages etc. Configure as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no provedor e um *rewrite* de SPA (todas as rotas → `index.html`).
-Em **Authentication → URL Configuration** do Supabase, inclua a URL do site publicado.
+Outros provedores (Netlify, Cloudflare Pages): o build é estático (`dist/`); configure as mesmas variáveis `VITE_*` e um *rewrite* de SPA (todas as rotas → `index.html`).

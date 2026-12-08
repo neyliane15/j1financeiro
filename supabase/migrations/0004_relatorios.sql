@@ -252,8 +252,8 @@ set search_path = public
 as $$
   with cid as (select public.report_company_id(p_company_id) as id),
   mes as (
-    select date_trunc('month', current_date)::date as ini,
-           (date_trunc('month', current_date) + interval '1 month - 1 day')::date as fim
+    select date_trunc('month', public.today_br())::date as ini,
+           (date_trunc('month', public.today_br()) + interval '1 month - 1 day')::date as fim
   )
   select json_build_object(
     'a_pagar_mes', (select coalesce(sum(p.amount), 0) from public.accounts_payable p, cid, mes
@@ -264,16 +264,16 @@ as $$
                          and r.due_date between mes.ini and mes.fim),
     'vencidos_pagar', (select coalesce(sum(p.amount), 0) from public.accounts_payable p, cid
                         where p.company_id = cid.id and p.paid_date is null
-                          and p.due_date < current_date),
+                          and p.due_date < public.today_br()),
     'vencidos_receber', (select coalesce(sum(r.amount), 0) from public.accounts_receivable r, cid
                           where r.company_id = cid.id and r.received_date is null
-                            and r.due_date < current_date),
+                            and r.due_date < public.today_br()),
     'qtd_vencidos_pagar', (select count(*) from public.accounts_payable p, cid
                             where p.company_id = cid.id and p.paid_date is null
-                              and p.due_date < current_date),
+                              and p.due_date < public.today_br()),
     'qtd_vencidos_receber', (select count(*) from public.accounts_receivable r, cid
                               where r.company_id = cid.id and r.received_date is null
-                                and r.due_date < current_date),
+                                and r.due_date < public.today_br()),
     'saldo_caixa_total', (
         (select coalesce(sum(coalesce(r.received_amount, r.amount)), 0) from public.accounts_receivable r, cid
           where r.company_id = cid.id and r.received_date is not null)
@@ -304,3 +304,32 @@ grant execute on function public.rpc_dre(date, date, uuid) to authenticated, ser
 grant execute on function public.rpc_dre_summary(date, date, uuid) to authenticated, service_role;
 grant execute on function public.rpc_dre_vs_cash(date, date, uuid) to authenticated, service_role;
 grant execute on function public.rpc_company_dashboard(uuid) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Endurecimento final de permissões (vale para todas as migrations)
+-- No Supabase hospedado, as "default privileges" do schema public dão
+-- EXECUTE em toda função nova DIRETAMENTE para anon e authenticated
+-- ("revoke ... from public" não remove esses grants). Aqui:
+--   * anon (visitante sem login) não executa nenhuma função do schema;
+--   * funções de trigger não podem ser chamadas pela API por ninguém.
+-- Tabelas e views já tiveram o acesso de anon revogado em cada migration.
+-- ---------------------------------------------------------------------
+do $$
+declare f record;
+begin
+  for f in
+    select p.oid::regprocedure as sig,
+           p.prorettype = 'pg_catalog.trigger'::regtype as is_trigger
+      from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+  loop
+    execute format('revoke all on function %s from public, anon', f.sig);
+    if f.is_trigger then
+      execute format('revoke all on function %s from authenticated', f.sig);
+    end if;
+  end loop;
+end $$;
+
+-- TRUNCATE/REFERENCES/TRIGGER (também vindos das default privileges) não
+-- são necessários para a API e o TRUNCATE ignoraria o RLS.
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;

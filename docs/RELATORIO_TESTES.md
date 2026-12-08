@@ -8,8 +8,8 @@ Data: 08/12/2026 · Ambiente: Linux, Node 22, PostgreSQL 16, PostgREST 12.2.3, D
 |---|---|---|
 | Build (tsc + Vite) | `npm run build` | OK — sem aviso de chunk > 500 kB (rotas com `React.lazy`) |
 | Lint | `npm run lint` | OK — 0 problemas |
-| Unitários (Vitest) | `npm test` | **28/28** passando |
-| SQL (RLS, triggers, relatórios) | `bash supabase/tests/run.sh` | OK — 3 arquivos de teste + seed |
+| Unitários (Vitest) | `npm test` | **29/29** passando (após a Revisão) |
+| SQL (RLS, triggers, relatórios) | `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed (após a Revisão) |
 | **E2E (Playwright)** | `npm run test:e2e` | **35/35** passando (~1m40s) |
 
 ## 1. Como rodar
@@ -28,7 +28,7 @@ bash e2e/stack/stop.sh    # derruba e apaga o banco temporário
 | PostgreSQL 16 | 54322 | cluster temporário em `/tmp/j1e2e` (roda como usuário `postgres` via `runuser` quando executado como root). Aplica `supabase/tests/00_supabase_stub.sql`, `e2e/stack/sql/01_auth_extra.sql` (role `authenticator`, tabelas de sessão/refresh token, `banned_until`) e as migrations `0001`..`0004`. |
 | PostgREST | 54323 | `db-anon-role=anon`, schema `public`, segredo JWT fixo de teste |
 | Edge Function `admin-users` | 54324 | o arquivo **real** `supabase/functions/admin-users/index.ts` rodando em Deno (`e2e/stack/fn-wrapper.ts` só fixa a porta do `Deno.serve`) |
-| Gateway Node | **54321** | `e2e/stack/gateway.mjs` (sem dependências): `/rest/v1/*` → PostgREST; `/auth/v1/*` → mini-GoTrue; `/functions/v1/admin-users` → Deno (com `verify_jwt`); CORS |
+| Gateway Node | **54321** | `e2e/stack/gateway.mjs` (sem dependências): `/rest/v1/*` → PostgREST; `/auth/v1/*` → mini-GoTrue; `/functions/v1/admin-users` → Deno (`verify_jwt` conforme `supabase/config.toml`); CORS |
 
 Seed E2E (`e2e/stack/seed.mjs`): cria o admin pelo Auth Admin API e o promove com o próprio `supabase/bootstrap_admin.sql`, aplica `supabase/seed.sql` e cria o usuário demo vinculado à empresa demo.
 
@@ -129,5 +129,58 @@ Nenhuma migration precisou ser alterada: RLS, triggers de orçamento→caixa e R
 - **mini-GoTrue ≠ GoTrue real**: implementa apenas senha (`/token` password/refresh), `/user`, `/logout` e o Admin API de usuários (create/list/get/update/delete, `ban_duration`, metadata). Não há confirmação de e-mail, magic link, OAuth, MFA, rate limit nem rotação/reuso de refresh token idênticos ao GoTrue. Os formatos de resposta/erro seguem os do GoTrue o suficiente para o `supabase-js`.
 - O gateway não é o Kong: não exige `apikey` em todas as rotas e só expõe o schema `public` (como o padrão do Supabase).
 - O stub do Supabase cria apenas o necessário (`auth.users`, `auth.uid()/jwt()/role()`, roles); não há Realtime, Storage nem `pg_graphql`.
-- Fuso horário: o banco usa `current_date` do servidor (UTC no Supabase) para o status "vencido", enquanto o navegador usa o horário local (ex.: Brasil, UTC−3). Entre 21h e 0h (horário de Brasília) uma conta que vence "hoje" já pode aparecer como vencida. Não foi alterado; se for relevante, definir o fuso do banco (`alter database ... set timezone = 'America/Sao_Paulo'`) ou calcular o status no cliente.
+- ~~Fuso horário~~: corrigido na Revisão (ver abaixo) com `public.today_br()`.
 - Screenshots dependem da data atual (o seed é relativo a `current_date`).
+
+## 5. Revisão (agente revisor)
+
+Data: 08/12/2026. Todas as suítes foram executadas antes (para confirmar o relatório) e depois das correções.
+
+### O que foi verificado
+- **Resultados do testador confirmados** na linha de base: build/lint OK, 28/28 unitários, SQL OK, **35/35 E2E**.
+- **Qualidade dos testes**: asserções conferidas (valores calculados à mão nos relatórios, códigos de erro do RLS); `waitForTimeout` só existe na geração de screenshots (espera de animação), nenhum `skip`/`fixme`.
+- **Segurança**: RLS de todas as tabelas, `security_invoker` das views, `search_path` das funções `security definer`, grants para `anon`, escalonamento (troca de `role`/`company_id`, inserts com `company_id`/`category_id`/`client_id` de outra empresa, mover registro para outra empresa), Edge Function (validação de admin, CORS, rollback, vazamento de mensagens), XSS (nenhum `dangerouslySetInnerHTML`; React escapa) e exportação CSV.
+- **Compatibilidade com o Supabase real**: `create extension if not exists pgcrypto` (no-op lá), `gen_random_uuid()` nativo, trigger em `auth.users` usando `raw_app_meta_data`/`raw_user_meta_data`/`email` (colunas reais), nenhum role recriado, nada do schema `auth` alterado além dos triggers; Edge Function com `Deno.serve`, `npm:@supabase/supabase-js@2` e as variáveis injetadas `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` (`deno check` OK); frontend com `signInWithPassword`, `onAuthStateChange` (sem `await` dentro do callback) e tradução de "Invalid login credentials" / "User is banned".
+- **Regras de negócio**: DRE por competência (valor integral pela `competence_date`), Fluxo de Caixa por regime de caixa (valor efetivamente pago/recebido pela data do pagamento), DRE x Caixa, orçamento comprado abatendo o caixa do cliente (trigger), colunas do Caixa do Cliente, criação de empresas/usuários pelo admin.
+- **Visual**: screenshots desktop e 390px comparados com `docs/layout-referencia.png`.
+
+### Problemas encontrados no trabalho do testador / sistema
+| # | Problema | Gravidade |
+|---|---|---|
+| R1 | O stub do Supabase **não reproduzia as default privileges** do Supabase hospedado (lá toda função/tabela nova em `public` recebe ALL/EXECUTE **diretamente** para `anon`). Por isso `revoke ... from public` parecia suficiente localmente, mas no Supabase real `anon` continuaria executando `rpc_*`, `is_admin()`, `current_company_id()` e funções de trigger. O teste E2E de anônimo só checava 4 tabelas e nenhuma RPC. | Alta (falsa sensação de segurança) |
+| R2 | `is_admin()`, `current_company_id()`, `current_user_role()` concedidos explicitamente a `anon`. `authenticated` herdava `TRUNCATE` (ignora RLS) das default privileges. | Média |
+| R3 | **Fuso horário**: `current_date` (UTC no Supabase) em status "vencido", defaults de datas e dashboard — após 21h de Brasília contas de hoje viravam "vencidas" e lançamentos novos recebiam a data de amanhã. O testador documentou mas não corrigiu. | Média |
+| R4 | `verify_jwt = true` na Edge Function: incompatível com as novas chaves de assinatura JWT/publishable keys do Supabase (projetos novos); a função já valida o token sozinha. | Média (deploy) |
+| R5 | Edge Function gravava `company_id`/`role` também em `user_metadata` (editável pelo próprio usuário — inofensivo hoje, mas enganoso) e devolvia a mensagem crua de exceções internas no 500. | Baixa |
+| R6 | Exportação CSV vulnerável a **CSV/formula injection** (descrição começando com `=`, `+`, `-`, `@`). | Baixa/Média |
+| R7 | Badges "> 999%" na DRE (Receita líquida, Lucro bruto) — o teste do testador aceitava "> 999%" como válido, então não pegava o ruído. | Baixa (UX) |
+| R8 | Mobile 390px: valores "R$ 100.000,00" quebravam em duas linhas nos mini-KPIs do Caixa do Cliente; barras de "Orçamento por categoria" cortadas à direita com poucas categorias; valores no texto do resumo DRE x Caixa quebravam entre "R$" e o número. | Baixa (UX) |
+| R9 | Faltavam testes de referência cruzada (categoria/cliente de outra empresa em `accounts_payable`/`accounts_receivable`/`budget_items`, mover registro via `update company_id`), `budget_items` na checagem de isolamento, todas as views/RPCs para `anon`, token forjado/anon key na Edge Function e CORS. | Média (cobertura) |
+| R10 | README de produção incompleto para leigo (sem desligar signup na ordem certa, sem Site URL ligada à Vercel, sem redeploy após env vars, sem troubleshooting). | Média |
+
+### Correções
+- **Banco**
+  - `public.today_br()` (data em `America/Sao_Paulo`, `stable`, `search_path=''`) em `0001_core.sql`; usada nos defaults `competence_date`, `transaction_date`, `item_date`, `entry_date`, nas views `accounts_payable_view`/`accounts_receivable_view` (status vencido) e no `rpc_company_dashboard`. `seed.sql`, testes SQL e `docs/CONTRATO.md` atualizados.
+  - Helpers sem grant para `anon`; bloco final em `0004_relatorios.sql` revoga `EXECUTE` de `public`/`anon` em **todas** as funções do schema, de `authenticated` nas funções de trigger, e `TRUNCATE/REFERENCES/TRIGGER` de `anon`/`authenticated`.
+  - `supabase/tests/00_supabase_stub.sql` agora reproduz as default privileges do Supabase.
+  - Novo `supabase/tests/04_seguranca_fuso_test.sql`: RLS em todas as tabelas, `security_invoker` em todas as views, `search_path` em toda `security definer`, nenhum privilégio de `anon` em tabela/view/função, trigger functions não chamáveis, sem TRUNCATE, RPCs disponíveis para `authenticated`; `today_br()` independente do timezone da sessão (UTC+14 e UTC−12) e defaults/status/dashboard coerentes. *Validado por mutação*: rodando esse teste contra as migrations originais ele falha listando as funções executáveis por `anon`.
+- **Edge Function**: `verify_jwt = false` em `supabase/config.toml` (a função continua exigindo token válido + admin ativo; o gateway E2E passou a ler o `config.toml`, então os testes exercitam a validação da própria função); `user_metadata` só com `full_name`; 500 com mensagem genérica (detalhe só no log); CORS aceita `x-region`.
+- **Frontend**: CSV neutraliza fórmulas (`'` antes de `= + - @`), com teste unitário; `changePct` oculta variações > 900% (base < 10% do atual); mini-KPIs com `whitespace-nowrap` e fonte menor < 400px; barras do orçamento com largura mínima proporcional ao nº de categorias; valores monetários sem quebra no resumo do dashboard. "Hoje" no frontend já usava data local (`todayISO()` via date-fns) — mantido.
+- **Testes E2E reforçados** (`06-multiempresa`): `budget_items` no isolamento; categoria/cliente da Empresa A recusados com `23503`; `update company_id` → `42501`; anon barrado em 13 tabelas/views, 4 RPCs e insert; Edge Function recusa anon key e token forjado (401, sem vazar chaves) e responde ao preflight CORS. `00-layout`: falha se aparecer badge "> 999%" ou > 900%.
+- **README**: passo a passo de produção em 7 passos (Supabase → migrations → function → auth → admin → Vercel → primeiro acesso) + tabela de problemas comuns.
+
+### Resultado final das suítes
+| Suite | Resultado |
+|---|---|
+| `npm run build` | OK |
+| `npm run lint` | OK — 0 problemas |
+| `npm test` | **29/29** |
+| `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed |
+| `deno check supabase/functions/admin-users/index.ts` | OK |
+| `npm run test:e2e` | **35/35** (screenshots regenerados em `docs/screenshots/`) |
+
+### Riscos restantes
+- O mini-GoTrue do E2E não é o GoTrue real: login, ban (`ban_duration`), mensagens de erro e `admin.createUser` seguem o formato do GoTrue, mas convém um teste manual rápido após o deploy (criar empresa/usuário, desativar usuário e tentar login).
+- Migrations não são idempotentes (`create type`/`create table`): rodar cada arquivo uma única vez, em ordem (documentado).
+- Usuário desativado mantém o access token até expirar (≤ 1 h), porém sem acesso a dados: `current_company_id()` passa a retornar null e o RLS bloqueia.
+- `list_users` da Edge Function não pagina (adequado para dezenas/centenas de usuários).

@@ -224,7 +224,7 @@ begin
   v_ok := false;
   begin
     insert into public.accounts_receivable (description, amount, due_date, client_id)
-    values ('X', 1, current_date, 'd2000000-0000-0000-0000-0000000000a1');
+    values ('X', 1, public.today_br(), 'd2000000-0000-0000-0000-0000000000a1');
   exception when foreign_key_violation then v_ok := true;
   end;
   assert v_ok, 'B não deveria vincular recebível a cliente de A';
