@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/layout/Placeholder'
+import { AccountsPage } from '@/components/empresa/AccountsPage'
 
 export default function ContasReceber() {
-  return <Placeholder title="Contas a Receber" subtitle="Lançamentos de receitas e recebimentos" />
+  return <AccountsPage kind="receber" />
 }
