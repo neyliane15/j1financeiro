@@ -91,8 +91,12 @@ npx supabase functions deploy admin-users
 ```
 
 **Sem terminal (pelo painel):** em **Edge Functions → Deploy a new function →
-Via Editor**, dê o nome exato `admin-users`, apague o código de exemplo, cole todo
-o conteúdo de `supabase/functions/admin-users/index.ts` e clique em **Deploy**.
+Via Editor**: na lista **FILES** o arquivo deve se chamar **`index.ts`** (não
+renomeie); apague o código de exemplo dele e cole todo o conteúdo de
+`supabase/functions/admin-users/index.ts`. No campo **Function name** (embaixo,
+ao lado do botão) troque o nome sugerido por **`admin-users`** e clique em
+**Deploy function**. (Erro "Entrypoint path does not exist" = o arquivo não se
+chama `index.ts`.)
 Depois, nos detalhes da função, desligue **Verify JWT with legacy secret**
 (equivale ao `verify_jwt = false` do `config.toml`).
 
