@@ -1,16 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { Select } from '@/components/ui/Select'
 import { Switch } from '@/components/ui/Switch'
 import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
-import type { Client, Company } from '@/lib/types'
+import type { Client } from '@/lib/types'
 import { useInvalidateCliente } from './queries'
 import { EMAIL_RE, formatDocument, formatPhone, isValidDocumentLength } from './utils'
 
@@ -30,29 +28,21 @@ interface FormState {
   address: string
   notes: string
   active: boolean
-  company_id: string
 }
 
-const empty: FormState = { name: '', document: '', email: '', phone: '', address: '', notes: '', active: true, company_id: '' }
+const empty: FormState = { name: '', document: '', email: '', phone: '', address: '', notes: '', active: true }
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null)
 
 export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormModalProps) {
   const toast = useToast()
-  const { isAdmin, profile } = useAuth()
+  // empresa ativa: a do usuário ou, para o admin, a selecionada no topo
+  const { activeCompanyId } = useAuth()
   const invalidate = useInvalidateCliente()
   const [form, setForm] = useState<FormState>(empty)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [saving, setSaving] = useState(false)
   const editing = !!client
-  // Admin não possui empresa: ao criar cliente precisa escolher a empresa.
-  const needsCompany = isAdmin && !profile?.company_id && !editing
-
-  const companies = useQuery({
-    queryKey: ['companies'],
-    enabled: open && needsCompany,
-    queryFn: async () => unwrap<Company[]>(await supabase.from('companies').select('*').order('name')),
-  })
 
   useEffect(() => {
     if (!open) return
@@ -67,7 +57,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
             address: client.address ?? '',
             notes: client.notes ?? '',
             active: client.active,
-            company_id: client.company_id,
           }
         : empty,
     )
@@ -85,7 +74,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) e.email = 'E-mail inválido.'
     const phoneDigits = form.phone.replace(/\D/g, '')
     if (phoneDigits && phoneDigits.length < 10) e.phone = 'Telefone incompleto.'
-    if (needsCompany && !form.company_id) e.company_id = 'Selecione a empresa.'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -93,6 +81,10 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
     if (!validate()) return
+    if (!editing && !activeCompanyId) {
+      toast.error('Nenhuma empresa selecionada.')
+      return
+    }
     setSaving(true)
     const payload = {
       name: form.name.trim(),
@@ -102,12 +94,15 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       address: orNull(form.address),
       notes: orNull(form.notes),
       active: form.active,
-      ...(needsCompany ? { company_id: form.company_id } : {}),
     }
     try {
       const res = editing
         ? await supabase.from('clients').update(payload).eq('id', client!.id).select('*').single()
-        : await supabase.from('clients').insert(payload).select('*').single()
+        : await supabase
+            .from('clients')
+            .insert({ ...payload, company_id: activeCompanyId })
+            .select('*')
+            .single()
       const saved = unwrap<Client>(res)
       await invalidate()
       toast.success(editing ? 'Cliente atualizado.' : 'Cliente cadastrado.')
@@ -139,18 +134,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       }
     >
       <form id="client-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {needsCompany && (
-          <Select
-            label="Empresa"
-            required
-            containerClassName="sm:col-span-2"
-            value={form.company_id}
-            onChange={(e) => set('company_id', e.target.value)}
-            placeholder={companies.isLoading ? 'Carregando empresas...' : 'Selecione a empresa'}
-            options={(companies.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
-            error={errors.company_id ?? (companies.error ? getErrorMessage(companies.error) : null)}
-          />
-        )}
         <Input
           label="Nome do cliente / obra"
           required

@@ -122,17 +122,19 @@ const SHORT: Record<keyof Breakdown, string> = {
 }
 
 function useMovements(kind: 'pagar' | 'receber', start: string, end: string) {
-  const { company } = useAuth()
+  const { activeCompanyId } = useAuth()
   const view = kind === 'pagar' ? 'accounts_payable_view' : 'accounts_receivable_view'
   const dateField = kind === 'pagar' ? 'paid_date' : 'received_date'
   const amountField = kind === 'pagar' ? 'paid_amount' : 'received_amount'
   return useQuery({
-    queryKey: [view, 'conciliacao', company?.id ?? null, start, end],
+    queryKey: [view, 'conciliacao', activeCompanyId, start, end],
+    enabled: !!activeCompanyId,
     queryFn: async () => {
       const rows = unwrap<Record<string, unknown>[]>(
         await supabase
           .from(view)
           .select(`amount, competence_date, ${dateField}, ${amountField}`)
+          .eq('company_id', activeCompanyId!)
           .or(
             `and(competence_date.gte.${start},competence_date.lte.${end}),and(${dateField}.gte.${start},${dateField}.lte.${end})`,
           ),

@@ -9,20 +9,34 @@ export function unwrap<T>(res: { data: unknown; error: { message: string } | nul
   return res.data as T
 }
 
+/** id da empresa ativa (empresa do perfil; para o admin, a selecionada no topo). */
+export function useActiveCompanyId(): string | null {
+  return useAuth().activeCompanyId
+}
+
 /**
- * Chama uma RPC de relatório tipada.
+ * Chama uma RPC de relatório tipada, SEMPRE com `p_company_id` = empresa ativa
+ * (o backend só respeita p_company_id para admin; para os demais é inócuo).
  * Ex.: useRpc('rpc_cash_flow', { p_start: start, p_end: end })
  */
-export function useRpc<N extends RpcName>(name: N, args: RpcArgs[N], options?: { enabled?: boolean }) {
-  const { company } = useAuth()
+export function useRpc<N extends RpcName>(
+  name: N,
+  args: Omit<RpcArgs[N], 'p_company_id'>,
+  options?: { enabled?: boolean },
+) {
+  const companyId = useActiveCompanyId()
   return useQuery({
-    queryKey: ['rpc', name, company?.id ?? null, args],
-    queryFn: async () => unwrap<RpcReturns[N]>(await supabase.rpc(name, args)),
-    enabled: options?.enabled ?? true,
+    queryKey: ['rpc', name, companyId, args],
+    queryFn: async () => unwrap<RpcReturns[N]>(await supabase.rpc(name, { ...args, p_company_id: companyId })),
+    enabled: (options?.enabled ?? true) && !!companyId,
   })
 }
 
-/** Busca todas as linhas de uma tabela/view, com ordenação opcional e filtros eq simples. */
+/**
+ * Busca todas as linhas de uma tabela/view, com ordenação opcional e filtros eq simples.
+ * Toda tabela/view usada aqui tem `company_id`: a consulta é SEMPRE filtrada pela empresa ativa
+ * (obrigatório para o admin, cujo RLS libera todas as empresas) e a chave inclui o companyId.
+ */
 export function useTable<T>(
   table: string,
   opts: {
@@ -35,11 +49,12 @@ export function useTable<T>(
     enabled?: boolean
   } = {},
 ) {
+  const companyId = useActiveCompanyId()
   return useQuery({
-    queryKey: opts.key ?? [table, opts.select, opts.eq, opts.range, opts.order],
-    enabled: opts.enabled ?? true,
+    queryKey: [...(opts.key ?? [table, opts.select, opts.eq, opts.range, opts.order]), { companyId }],
+    enabled: (opts.enabled ?? true) && !!companyId,
     queryFn: async () => {
-      let q = supabase.from(table).select(opts.select ?? '*')
+      let q = supabase.from(table).select(opts.select ?? '*').eq('company_id', companyId!)
       for (const [k, v] of Object.entries(opts.eq ?? {})) q = v === null ? q.is(k, null) : q.eq(k, v)
       for (const [k, [a, b]] of Object.entries(opts.range ?? {})) q = q.gte(k, a).lte(k, b)
       for (const o of opts.order ?? []) q = q.order(o.column, { ascending: o.ascending ?? true })

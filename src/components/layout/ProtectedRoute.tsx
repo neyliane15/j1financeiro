@@ -1,15 +1,43 @@
 import type { ReactNode } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { Building2, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Logo } from './Logo'
 
 export interface ProtectedRouteProps {
   children: ReactNode
   /** exige role admin */
   adminOnly?: boolean
+  /**
+   * Rotas de empresa/cliente: exige uma empresa ativa. Para o admin (sem empresa no perfil)
+   * é a empresa escolhida no seletor do topo; sem nenhuma cadastrada mostra "Cadastre uma empresa".
+   */
+  requireCompany?: boolean
+}
+
+/** Admin sem nenhuma empresa cadastrada (renderizado dentro do layout). */
+function NoCompanyForAdmin() {
+  return (
+    <Card>
+      <EmptyState
+        icon={<Building2 size={22} />}
+        title="Cadastre uma empresa"
+        description="Ainda não há empresas cadastradas. Crie a primeira na tela Admin para visualizar e operar o financeiro dela."
+        action={
+          <Link
+            to="/admin/empresas"
+            className="inline-flex h-10 items-center rounded-full bg-white px-5 text-sm font-medium text-ink hover:bg-white/90"
+          >
+            Ir para Admin
+          </Link>
+        }
+      />
+    </Card>
+  )
 }
 
 function Blocked({ icon, title, message }: { icon: ReactNode; title: string; message: string }) {
@@ -35,8 +63,8 @@ function Blocked({ icon, title, message }: { icon: ReactNode; title: string; mes
  * Exige sessão. `adminOnly` exige role admin (senão redireciona para /empresa).
  * Usuário sem empresa (e não admin), inativo ou de empresa inativa vê mensagem.
  */
-export function ProtectedRoute({ children, adminOnly }: ProtectedRouteProps) {
-  const { session, profile, company, loading, isAdmin } = useAuth()
+export function ProtectedRoute({ children, adminOnly, requireCompany }: ProtectedRouteProps) {
+  const { session, profile, company, activeCompanyId, loading, isAdmin } = useAuth()
   const location = useLocation()
 
   if (loading) return <PageSpinner />
@@ -51,6 +79,7 @@ export function ProtectedRoute({ children, adminOnly }: ProtectedRouteProps) {
     )
   }
   if (adminOnly && !isAdmin) return <Navigate to="/empresa" replace />
+  if (isAdmin && requireCompany && !activeCompanyId) return <NoCompanyForAdmin />
   if (!isAdmin) {
     if (profile && !profile.active)
       return (

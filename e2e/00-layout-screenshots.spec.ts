@@ -109,7 +109,7 @@ test.describe('Screenshots desktop 1440x900 @2x', () => {
     await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD, /\/admin\/empresas$/)
     await settle(page, 'Empresas & Usuários')
     // expande a empresa demo para mostrar os usuários
-    await page.locator('button[aria-expanded]', { hasText: 'J1 Construções Demo' }).click()
+    await page.locator('main button[aria-expanded]', { hasText: 'J1 Construções Demo' }).click()
     await expect(page.getByRole('cell', { name: DEMO_EMAIL })).toBeVisible()
     await page.screenshot({ path: path.join(OUT, '11-admin-empresas-usuarios.png'), fullPage: true })
     await page.getByRole('button', { name: 'Nova empresa' }).click()

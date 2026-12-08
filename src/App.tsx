@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { ToastProvider } from '@/components/ui/Toast'
 import { PageSpinner } from '@/components/ui/Spinner'
@@ -47,15 +47,24 @@ export function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route path="/empresa" element={<Dashboard />} />
-        <Route path="/empresa/contas-pagar" element={<ContasPagar />} />
-        <Route path="/empresa/contas-receber" element={<ContasReceber />} />
-        <Route path="/empresa/fluxo-caixa" element={<FluxoCaixa />} />
-        <Route path="/empresa/dre" element={<DRE />} />
-        <Route path="/empresa/comparativo" element={<Comparativo />} />
-        <Route path="/cliente" element={<Clientes />} />
-        <Route path="/cliente/:id/caixa" element={<CaixaCliente />} />
-        <Route path="/cliente/:id/orcamento" element={<Orcamento />} />
+        {/* rotas de dados: exigem empresa ativa (admin: a selecionada no topo) */}
+        <Route
+          element={
+            <ProtectedRoute requireCompany>
+              <Outlet />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/empresa" element={<Dashboard />} />
+          <Route path="/empresa/contas-pagar" element={<ContasPagar />} />
+          <Route path="/empresa/contas-receber" element={<ContasReceber />} />
+          <Route path="/empresa/fluxo-caixa" element={<FluxoCaixa />} />
+          <Route path="/empresa/dre" element={<DRE />} />
+          <Route path="/empresa/comparativo" element={<Comparativo />} />
+          <Route path="/cliente" element={<Clientes />} />
+          <Route path="/cliente/:id/caixa" element={<CaixaCliente />} />
+          <Route path="/cliente/:id/orcamento" element={<Orcamento />} />
+        </Route>
         <Route
           path="/admin/empresas"
           element={

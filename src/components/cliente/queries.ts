@@ -1,14 +1,14 @@
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { unwrap } from '@/hooks/useSupabaseQuery'
+import { unwrap, useActiveCompanyId } from '@/hooks/useSupabaseQuery'
 import type { BudgetItem, ClientCashView, ClientView } from '@/lib/types'
 
-/** Chaves do React Query do módulo Cliente. */
+/** Todas incluem o companyId da empresa ativa (o admin alterna entre empresas). */
 export const clienteKeys = {
-  clients: ['clients_view'] as const,
-  cash: (clientId: string) => ['client_cash_view', clientId] as const,
-  budget: (clientId: string) => ['budget_items', clientId] as const,
+  clients: (companyId: string | null) => ['clients_view', companyId] as const,
+  cash: (companyId: string | null, clientId: string) => ['client_cash_view', companyId, clientId] as const,
+  budget: (companyId: string | null, clientId: string) => ['budget_items', companyId, clientId] as const,
 }
 
 const num = (v: unknown) => {
@@ -30,10 +30,14 @@ function normalizeClient(c: ClientView): ClientView {
 
 /** Lista de clientes/obras (clients_view) ordenada por nome. */
 export function useClients() {
+  const companyId = useActiveCompanyId()
   return useQuery({
-    queryKey: clienteKeys.clients,
+    queryKey: clienteKeys.clients(companyId),
+    enabled: !!companyId,
     queryFn: async () => {
-      const rows = unwrap<ClientView[]>(await supabase.from('clients_view').select('*').order('name'))
+      const rows = unwrap<ClientView[]>(
+        await supabase.from('clients_view').select('*').eq('company_id', companyId!).order('name'),
+      )
       return (rows ?? []).map(normalizeClient)
     },
   })
@@ -41,14 +45,16 @@ export function useClients() {
 
 /** Lançamentos do caixa do cliente, na ordem do saldo acumulado. */
 export function useClientCash(clientId: string | undefined) {
+  const companyId = useActiveCompanyId()
   return useQuery({
-    queryKey: clienteKeys.cash(clientId ?? ''),
-    enabled: !!clientId,
+    queryKey: clienteKeys.cash(companyId, clientId ?? ''),
+    enabled: !!clientId && !!companyId,
     queryFn: async () => {
       const rows = unwrap<ClientCashView[]>(
         await supabase
           .from('client_cash_view')
           .select('*')
+          .eq('company_id', companyId!)
           .eq('client_id', clientId!)
           .order('entry_date', { ascending: true })
           .order('created_at', { ascending: true })
@@ -68,14 +74,16 @@ export function useClientCash(clientId: string | undefined) {
 
 /** Itens de orçamento do cliente. */
 export function useBudgetItems(clientId: string | undefined) {
+  const companyId = useActiveCompanyId()
   return useQuery({
-    queryKey: clienteKeys.budget(clientId ?? ''),
-    enabled: !!clientId,
+    queryKey: clienteKeys.budget(companyId, clientId ?? ''),
+    enabled: !!clientId && !!companyId,
     queryFn: async () => {
       const rows = unwrap<BudgetItem[]>(
         await supabase
           .from('budget_items')
           .select('*')
+          .eq('company_id', companyId!)
           .eq('client_id', clientId!)
           .order('item_date', { ascending: true })
           .order('created_at', { ascending: true }),

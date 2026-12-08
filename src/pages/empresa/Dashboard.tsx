@@ -585,15 +585,17 @@ interface UpcomingItem {
 
 /** 5 contas em aberto (pagar + receber) com vencimento mais próximo a partir de hoje. */
 function useUpcoming() {
-  const { company } = useAuth()
+  const { activeCompanyId } = useAuth()
   const today = todayISO()
   return useQuery({
-    queryKey: ['empresa', 'proximos-vencimentos', company?.id ?? null, today],
+    queryKey: ['empresa', 'proximos-vencimentos', activeCompanyId, today],
+    enabled: !!activeCompanyId,
     queryFn: async () => {
       const [p, r] = await Promise.all([
         supabase
           .from('accounts_payable_view')
           .select('id, description, amount, due_date')
+          .eq('company_id', activeCompanyId!)
           .is('paid_date', null)
           .gte('due_date', today)
           .order('due_date')
@@ -601,6 +603,7 @@ function useUpcoming() {
         supabase
           .from('accounts_receivable_view')
           .select('id, description, amount, due_date')
+          .eq('company_id', activeCompanyId!)
           .is('received_date', null)
           .gte('due_date', today)
           .order('due_date')

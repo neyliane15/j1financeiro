@@ -8,9 +8,9 @@ Data: 08/12/2026 · Ambiente: Linux, Node 22, PostgreSQL 16, PostgREST 12.2.3, D
 |---|---|---|
 | Build (tsc + Vite) | `npm run build` | OK — sem aviso de chunk > 500 kB (rotas com `React.lazy`) |
 | Lint | `npm run lint` | OK — 0 problemas |
-| Unitários (Vitest) | `npm test` | **29/29** passando (após a Revisão) |
-| SQL (RLS, triggers, relatórios) | `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed (após a Revisão) |
-| **E2E (Playwright)** | `npm run test:e2e` | **35/35** passando (~1m40s) |
+| Unitários (Vitest) | `npm test` | **29/29** passando |
+| SQL (RLS, triggers, relatórios) | `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed |
+| **E2E (Playwright)** | `npm run test:e2e` | **41/41** passando (~2m20s) (inclui `07-admin-visao`, ver seção 6) |
 
 ## 1. Como rodar
 
@@ -184,3 +184,46 @@ Data: 08/12/2026. Todas as suítes foram executadas antes (para confirmar o rela
 - Migrations não são idempotentes (`create type`/`create table`): rodar cada arquivo uma única vez, em ordem (documentado).
 - Usuário desativado mantém o access token até expirar (≤ 1 h), porém sem acesso a dados: `current_company_id()` passa a retornar null e o RLS bloqueia.
 - `list_users` da Edge Function não pagina (adequado para dezenas/centenas de usuários).
+
+## 6. Visão do administrador sobre qualquer empresa (08/12/2026)
+
+**Problema (produção):** logado como admin, não era possível ver os valores da empresa "J1". O admin tem
+`profiles.company_id = null`; as RPCs usam `coalesce(p_company_id, current_company_id())` mas o frontend nunca enviava
+`p_company_id`; os inserts dependiam do default `company_id = current_company_id()` (null para o admin) e o admin só
+navegava em `/admin/empresas`.
+
+**Correção (somente frontend — nenhuma mudança de SQL):**
+- `AuthContext`: conceito de **empresa ativa** (`activeCompanyId`, `company`, `companies`, `setActiveCompany`). Admin: empresa
+  escolhida, persistida em `localStorage` (`prumo.adminCompanyId`), validada contra a lista; padrão = primeira ativa por nome.
+  Ao trocar, o cache do React Query (exceto as chaves da tela Admin) é removido.
+- `CompanySwitcher` no topo (desktop) e no drawer (mobile): pílula "Visualizando: <empresa>", busca, inativas marcadas.
+  Tela Admin: botão **Ver financeiro** em cada empresa. `ProtectedRoute requireCompany`: admin sem nenhuma empresa vê
+  "Cadastre uma empresa" com link para Admin.
+- Dados: `useTable` filtra `company_id = activeCompanyId` e inclui o id na chave; `useRpc` sempre envia `p_company_id`;
+  consultas diretas (próximos vencimentos, conciliação DRE x Caixa, clientes/caixa/orçamento) filtram por empresa;
+  inserts de contas a pagar/receber, lançamentos avulsos e clientes enviam `company_id` explícito (caixa/orçamento do
+  cliente já usavam `client.company_id`). Removido o seletor de empresa do modal "Novo cliente" (usa a empresa ativa).
+- Backend conferido: `report_company_id()` respeita `p_company_id` para admin; triggers `validate_category_company` e
+  `check_client_company` comparam com `new.company_id`, logo funcionam com o `company_id` explícito do admin; RLS libera tudo
+  para `is_admin()`.
+
+### `07-admin-visao.spec.ts` (6)
+- ✅ Admin seleciona "J1 Construções Demo" e vê **exatamente o mesmo conteúdo** que o usuário demo em Visão geral, Contas a
+  Pagar, DRE, Fluxo de Caixa, Clientes e Caixa do Cliente (texto completo da área principal comparado); abas Empresa/Cliente/Admin visíveis; escolha persiste após reload.
+- ✅ Trocar para outra empresa mostra só os dados dela (clientes e contas) e voltar para a demo não mistura; busca no seletor e empresa inativa marcada.
+- ✅ "Ver financeiro" na tela Admin; admin cria conta a pagar e lançamento avulso pela UI → gravados com o `company_id` da empresa selecionada, visíveis para o usuário dela e invisíveis para a demo.
+- ✅ Admin cadastra cliente na empresa ativa (modal sem campo Empresa).
+- ✅ Seletor no menu mobile (390px, sem overflow).
+- ✅ Screenshot `docs/screenshots/15-admin-seletor-empresa.png`.
+
+Ajustes em testes existentes: `00-layout-screenshots` e `02-admin` passaram a procurar o card/nome da empresa dentro de `main`
+(o nome agora também aparece no seletor do topo). Screenshots regenerados (`11-admin-empresas-usuarios.png` mostra o botão
+"Ver financeiro" e o seletor) + novo `15-admin-seletor-empresa.png`.
+
+| Suite | Resultado |
+|---|---|
+| `npm run build` | OK |
+| `npm run lint` | OK — 0 problemas |
+| `npm test` | **29/29** |
+| `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed |
+| `npm run test:e2e -- --trace off` | **41/41** (35 anteriores + 6 de `07-admin-visao`) |

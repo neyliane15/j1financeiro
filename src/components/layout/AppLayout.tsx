@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { PageSpinner } from '@/components/ui/Spinner'
 import { USER_ROLE_LABEL } from '@/lib/types'
 import { Logo } from './Logo'
+import { CompanySwitcher } from './CompanySwitcher'
 import { NAV_SECTIONS, lastClientId, rememberClient, sectionForPath, type NavItem, type NavSection } from './nav'
 
 function initials(name?: string | null) {
@@ -92,6 +93,7 @@ export function AppLayout() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            {isAdmin && <CompanySwitcher className="hidden lg:block" />}
             <IconButton label="Buscar página" icon={<Search size={17} />} onClick={() => setSearchOpen(true)} />
             <NotificationsButton />
             <UserMenu name={name} subtitle={subtitle} onSignOut={handleSignOut} />
@@ -289,6 +291,7 @@ function MobileDrawer({
           <Logo />
           <IconButton label="Fechar menu" icon={<X size={18} />} onClick={onClose} />
         </div>
+        <CompanySwitcher variant="drawer" />
         {sections.map((s) => (
           <div key={s.key}>
             <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{s.label}</p>

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import type { Company, Profile } from '@/lib/types'
@@ -6,7 +7,17 @@ import type { Company, Profile } from '@/lib/types'
 export interface AuthContextValue {
   session: Session | null
   profile: Profile | null
+  /**
+   * Empresa ATIVA: para usuários de empresa é a empresa do perfil; para o admin
+   * é a empresa escolhida no seletor do topo (null se não houver nenhuma cadastrada).
+   */
   company: Company | null
+  /** id da empresa ativa — use em TODA leitura (filtro company_id), RPC (p_company_id) e insert */
+  activeCompanyId: string | null
+  /** Todas as empresas cadastradas (somente admin; [] para os demais), ordenadas por nome */
+  companies: Company[]
+  /** Admin: troca a empresa visualizada (persistida em localStorage) e limpa o cache de dados */
+  setActiveCompany: (id: string) => void
   /** true enquanto a sessão/perfil iniciais estão carregando */
   loading: boolean
   isAdmin: boolean
@@ -17,6 +28,42 @@ export interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+
+/** Mesma chave de `adminKeys.companies` (components/admin/api.ts): invalidações da tela Admin atualizam o seletor. */
+const ADMIN_COMPANIES_KEY = ['admin', 'companies'] as const
+export const ADMIN_COMPANY_STORAGE_KEY = 'prumo.adminCompanyId'
+
+function readStoredCompanyId(): string | null {
+  try {
+    return localStorage.getItem(ADMIN_COMPANY_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function storeCompanyId(id: string | null) {
+  try {
+    if (id) localStorage.setItem(ADMIN_COMPANY_STORAGE_KEY, id)
+    else localStorage.removeItem(ADMIN_COMPANY_STORAGE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Empresa padrão do admin: a guardada (se ainda existir) ou a primeira ativa por nome (ou a primeira). */
+export function pickAdminCompany(companies: Company[], stored: string | null): Company | null {
+  if (stored) {
+    const found = companies.find((c) => c.id === stored)
+    if (found) return found
+  }
+  const sorted = [...companies].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  return sorted.find((c) => c.active) ?? sorted[0] ?? null
+}
+
+/** Queries que NÃO dependem da empresa ativa (tela Admin) e sobrevivem à troca de empresa. */
+function isCompanyIndependent(key: readonly unknown[]): boolean {
+  return key[0] === 'admin' || key[0] === 'companies'
+}
 
 async function loadProfile(userId: string): Promise<{ profile: Profile | null; company: Company | null }> {
   const { data: profile, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
@@ -43,6 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [company, setCompany] = useState<Company | null>(null)
   const [loading, setLoading] = useState(true)
+  const [storedCompanyId, setStoredCompanyId] = useState<string | null>(() => readStoredCompanyId())
+  const qc = useQueryClient()
+  const isAdmin = profile?.role === 'admin' && profile.active
 
   const applySession = useCallback(async (s: Session | null) => {
     setSession(s)
@@ -117,18 +167,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await applySession(session)
   }, [applySession, session])
 
+  // Admin: lista de todas as empresas (RLS libera tudo para is_admin())
+  const companiesQuery = useQuery({
+    queryKey: ADMIN_COMPANIES_KEY,
+    enabled: isAdmin && !!session,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('companies').select('*').order('name')
+      if (error) throw new Error(error.message)
+      return (data ?? []) as Company[]
+    },
+  })
+  const companies = useMemo(() => (isAdmin ? (companiesQuery.data ?? []) : []), [isAdmin, companiesQuery.data])
+  const adminCompany = useMemo(
+    () => (isAdmin ? pickAdminCompany(companies, storedCompanyId) : null),
+    [isAdmin, companies, storedCompanyId],
+  )
+  const activeCompany = isAdmin ? adminCompany : company
+  const activeCompanyId = activeCompany?.id ?? null
+
+  const setActiveCompany = useCallback(
+    (id: string) => {
+      storeCompanyId(id)
+      // as chaves de query já incluem o activeCompanyId; além disso descartamos o cache
+      // da empresa anterior para nunca exibir dados de outra empresa
+      if (id !== activeCompanyId) qc.removeQueries({ predicate: (q) => !isCompanyIndependent(q.queryKey) })
+      setStoredCompanyId(id)
+    },
+    [qc, activeCompanyId],
+  )
+
+  const companiesLoading = isAdmin && !!session && companiesQuery.isPending
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       profile,
-      company,
-      loading,
-      isAdmin: profile?.role === 'admin',
+      company: activeCompany,
+      activeCompanyId,
+      companies,
+      setActiveCompany,
+      loading: loading || companiesLoading,
+      isAdmin,
       signIn,
       signOut,
       refresh,
     }),
-    [session, profile, company, loading, signIn, signOut, refresh],
+    [
+      session,
+      profile,
+      activeCompany,
+      activeCompanyId,
+      companies,
+      setActiveCompany,
+      loading,
+      companiesLoading,
+      isAdmin,
+      signIn,
+      signOut,
+      refresh,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

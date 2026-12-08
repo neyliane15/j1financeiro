@@ -153,6 +153,19 @@ Em **Authentication**:
    copie e envie ao usuário.
 3. O usuário da empresa entra no mesmo site e vai direto para **Empresa → Visão
    geral**. Cada empresa só enxerga os próprios dados (garantido pelo banco, via RLS).
+4. **O administrador pode ver (e operar) o financeiro de qualquer empresa.** Ele
+   tem as abas **Empresa**, **Cliente** e **Admin**; no topo aparece a pílula
+   **"Visualizando: <empresa>"** — clique nela para buscar e escolher qualquer
+   empresa cadastrada (as inativas aparecem marcadas). Tudo o que o admin vê ou
+   lança (contas, caixa, clientes, orçamento) vale para a empresa selecionada. Na
+   tela Admin, o botão **Ver financeiro** de cada empresa faz o mesmo atalho. A
+   escolha fica salva no navegador; por padrão é a primeira empresa ativa em
+   ordem alfabética. Sem nenhuma empresa cadastrada, as telas de Empresa/Cliente
+   pedem para cadastrar uma em Admin.
+   > Atualização sem SQL: essa mudança é só no frontend (faça o *Redeploy* na
+   > Vercel). O banco já aplicado com `instalar_tudo.sql` não precisa ser alterado.
+
+![Seletor de empresa do administrador](docs/screenshots/15-admin-seletor-empresa.png)
 
 ### Problemas comuns
 

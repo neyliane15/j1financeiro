@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import {
   Building2,
   ChevronDown,
+  LineChart,
   Mail,
   Pencil,
   Phone,
@@ -53,6 +55,8 @@ type StatusFilter = 'todas' | 'ativas' | 'inativas'
 export default function Empresas() {
   const toast = useToast()
   const qc = useQueryClient()
+  const navigate = useNavigate()
+  const { setActiveCompany } = useAuth()
   const companies = useAdminCompanies()
   const users = useAdminUsers()
 
@@ -326,6 +330,18 @@ export default function Empresas() {
                       ariaLabel={c.active ? `Desativar ${c.name}` : `Ativar ${c.name}`}
                       className="mr-2"
                     />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      icon={<LineChart size={15} />}
+                      aria-label={`Ver financeiro de ${c.name}`}
+                      onClick={() => {
+                        setActiveCompany(c.id)
+                        navigate('/empresa')
+                      }}
+                    >
+                      Ver financeiro
+                    </Button>
                     <Button
                       size="sm"
                       variant="light"

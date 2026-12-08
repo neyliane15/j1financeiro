@@ -30,7 +30,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, todayISO } from '@/lib/format'
 import { presetPeriod, usePeriod } from '@/hooks/usePeriod'
-import { unwrap, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
+import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
 import type { AccountPayableView, AccountReceivableView, Client } from '@/lib/types'
 import {
   FINANCE_KEYS,
@@ -644,9 +644,12 @@ function AccountFormModal({
     setErrors((e) => ({ ...e, [k]: undefined }))
   }
 
+  const companyId = useActiveCompanyId()
   const mut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
     if (row) return unwrap(await supabase.from(cfg.table).update(payload).eq('id', row.id))
-    return unwrap(await supabase.from(cfg.table).insert(payload))
+    // company_id explícito: o admin não tem empresa no perfil (default current_company_id() = null)
+    if (!companyId) throw new Error('Nenhuma empresa selecionada.')
+    return unwrap(await supabase.from(cfg.table).insert({ ...payload, company_id: companyId }))
   }, FINANCE_KEYS)
 
   function validate(): FormErrors {

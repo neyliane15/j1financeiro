@@ -90,3 +90,12 @@ export function lastClientId(): string | null {
     return null
   }
 }
+
+/** Esquece o último cliente (ex.: o admin trocou de empresa). */
+export function forgetClient() {
+  try {
+    localStorage.removeItem(LAST_CLIENT_KEY)
+  } catch {
+    /* ignore */
+  }
+}

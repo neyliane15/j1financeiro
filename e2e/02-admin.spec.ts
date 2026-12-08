@@ -18,7 +18,7 @@ test.describe.serial('Admin: empresas e usuários', () => {
   const card = (page: Page) => page.locator('div').filter({ has: page.getByRole('button', { name: `Editar ${company}` }) }).last()
 
   async function expand(page: Page) {
-    const btn = page.locator(`button[aria-expanded]`, { hasText: company })
+    const btn = page.locator(`main button[aria-expanded]`, { hasText: company })
     if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click()
     await expect(btn).toHaveAttribute('aria-expanded', 'true')
   }
@@ -46,7 +46,7 @@ test.describe.serial('Admin: empresas e usuários', () => {
     await expect(cred).toContainText(owner.password)
     await cred.getByRole('button', { name: 'Concluir' }).click()
 
-    await expect(page.getByText(company, { exact: true })).toBeVisible()
+    await expect(page.getByRole('main').getByText(company, { exact: true })).toBeVisible()
     await expand(page)
     await expect(page.getByRole('cell', { name: owner.email })).toBeVisible()
     await expect(page.getByRole('row', { name: new RegExp(owner.email) })).toContainText('Administrador da empresa')

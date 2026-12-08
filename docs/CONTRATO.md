@@ -15,7 +15,7 @@ src/
   lib/supabase.ts        cliente supabase
   lib/format.ts          formatBRL, formatDate, parseNumber
   lib/types.ts           tipos TS das tabelas abaixo
-  contexts/AuthContext.tsx  { session, profile, loading, signIn, signOut, isAdmin }
+  contexts/AuthContext.tsx  { session, profile, company, activeCompanyId, companies, setActiveCompany, loading, signIn, signOut, isAdmin }
   components/ui/         Card, Button, Input, Select, Modal, Badge, Table, KpiCard, EmptyState, PageHeader, Spinner
   components/layout/     AppLayout (topbar com navegação em pílulas + sub-abas), ProtectedRoute
   pages/auth/Login.tsx
@@ -47,6 +47,7 @@ supabase/
 | `/admin/empresas` | Admin: empresas e usuários | admin |
 
 Admin (role `admin`) após login vai para `/admin/empresas`; usuários de empresa vão para `/empresa`.
+**Empresa ativa:** para usuários de empresa é a do perfil; o admin (sem empresa no perfil) escolhe qualquer empresa no seletor "Visualizando: <empresa>" do topo (persistido em `localStorage` `prumo.adminCompanyId`; padrão = primeira empresa ativa por nome) ou pelo botão "Ver financeiro" da tela Admin, e vê/opera as abas Empresa e Cliente dela. Regras do frontend: toda leitura de tabela/view filtra `company_id = activeCompanyId`, toda RPC recebe `p_company_id = activeCompanyId` (`useRpc`), todo insert envia `company_id` explícito e as chaves do React Query incluem o `activeCompanyId` (o cache é descartado ao trocar de empresa).
 Navegação superior em pílulas com dois grupos: **Empresa** e **Cliente** (+ **Admin** só para admin) — ver Design system.
 
 ## Modelo de dados (schema `public`)
