@@ -88,7 +88,7 @@ export default function Dashboard() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
           <div>
             <h2 className="text-[15px] font-medium">Desempenho financeiro</h2>
-            <p className="mt-0.5 text-xs capitalize text-muted">{period.label}</p>
+            <p className="mt-0.5 text-xs text-muted">{period.label}</p>
           </div>
           <div className="flex items-center gap-2">
             {margem !== null && !dre.isLoading && <HealthTicks value={margem} />}
@@ -184,6 +184,10 @@ export default function Dashboard() {
                 <div className="flex h-full items-center justify-center text-sm text-white/90">
                   Não foi possível carregar o fluxo de caixa.
                 </div>
+              ) : !flow.rows.some((r) => r.entradas || r.saidas || r.saldo_acumulado) ? (
+                <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-white/30 text-sm text-white/90">
+                  Sem movimentação de caixa no período.
+                </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={flow.rows} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
@@ -210,7 +214,8 @@ export default function Dashboard() {
                       tick={{ fill: 'rgba(255,255,255,.8)', fontSize: 11 }}
                       tickLine={false}
                       axisLine={false}
-                      width={56}
+                      width={64}
+                      domain={['auto', 'auto']}
                     />
                     <Tooltip
                       cursor={{ stroke: 'rgba(255,255,255,.6)', strokeWidth: 18, strokeOpacity: 0.25 }}
@@ -272,7 +277,7 @@ export default function Dashboard() {
                   key={`${u.kind}-${u.id}`}
                   to={u.kind === 'pagar' ? '/empresa/contas-pagar?status=aberto' : '/empresa/contas-receber?status=aberto'}
                   className={cn(
-                    'flex min-w-[220px] flex-1 items-center gap-3 rounded-sub px-3 py-2 transition-colors hover:bg-hover',
+                    'relative flex min-w-[260px] flex-1 items-center gap-3 rounded-sub px-3 py-2 transition-colors hover:bg-hover',
                     i > 0 && 'border-l border-line',
                   )}
                 >
@@ -286,12 +291,12 @@ export default function Dashboard() {
                     {u.kind === 'pagar' ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-fg">{u.description}</span>
-                    <span className="mt-0.5 flex items-center gap-2 text-[13px]">
-                      <span className="font-medium tabular-nums">{formatBRL(u.amount)}</span>
-                      <span className={cn('text-xs', u.kind === 'pagar' ? 'text-orange' : 'text-positive')}>
-                        {u.kind === 'pagar' ? 'a pagar' : 'a receber'}
-                      </span>
+                    <span className="block truncate text-[13px] text-fg" title={u.description}>
+                      {u.description}
+                    </span>
+                    <span className="mt-0.5 block whitespace-nowrap text-[13px] font-medium tabular-nums">
+                      {formatBRL(u.amount)}{' '}
+                      <span className="sr-only">{u.kind === 'pagar' ? 'a pagar' : 'a receber'}</span>
                     </span>
                   </span>
                   <DueBadge date={u.due_date} />

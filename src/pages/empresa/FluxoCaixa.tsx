@@ -40,6 +40,7 @@ import {
   friendlyError,
   monthTick,
   num,
+  capFirst,
   sumBy,
   useCashFlowSeries,
   useCategories,
@@ -92,7 +93,7 @@ export default function FluxoCaixa() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title={projected ? 'Entradas (real + previsto)' : 'Entradas'}
-          value={totals.entradas + totals.entPrev}
+          value={flow.isError ? '—' : totals.entradas + totals.entPrev}
           tone="positive"
           loading={loading}
           icon={<ArrowUpRight size={18} />}
@@ -100,7 +101,7 @@ export default function FluxoCaixa() {
         />
         <KpiCard
           title={projected ? 'Saídas (real + previsto)' : 'Saídas'}
-          value={totals.saidas + totals.saiPrev}
+          value={flow.isError ? '—' : totals.saidas + totals.saiPrev}
           tone="negative"
           loading={loading}
           icon={<ArrowDownLeft size={18} />}
@@ -108,7 +109,7 @@ export default function FluxoCaixa() {
         />
         <KpiCard
           title="Saldo do período"
-          value={totals.saldo}
+          value={flow.isError ? '—' : totals.saldo}
           tone={totals.saldo < 0 ? 'negative' : 'default'}
           loading={loading}
           hint="Entradas − saídas"
@@ -116,7 +117,7 @@ export default function FluxoCaixa() {
         <KpiCard
           variant="accent"
           title="Saldo acumulado"
-          value={totals.acumulado}
+          value={flow.isError ? '—' : totals.acumulado}
           loading={loading}
           hint={`Inclui saldo anterior de ${formatBRL(flow.saldoInicial)}`}
         />
@@ -133,7 +134,7 @@ export default function FluxoCaixa() {
                 ...(projected ? [{ label: 'Entradas previstas', color: 'rgba(255,255,255,.35)' }] : []),
                 { label: 'Saídas', color: CHART_COLORS.orange },
                 ...(projected ? [{ label: 'Saídas previstas', color: 'rgba(238,75,31,.4)' }] : []),
-                { label: 'Saldo acumulado', color: CHART_COLORS.yellow, line: true },
+                { label: 'Saldo acumulado (eixo direito)', color: CHART_COLORS.yellow, line: true },
               ]}
             />
           }
@@ -151,7 +152,8 @@ export default function FluxoCaixa() {
                 <HatchPattern />
                 <CartesianGrid {...gridProps} />
                 <XAxis dataKey="month" {...axisProps} tickFormatter={monthTick} />
-                <YAxis {...axisProps} width={64} tickFormatter={compactBRL} />
+                <YAxis yAxisId="v" {...axisProps} width={64} tickFormatter={compactBRL} />
+                <YAxis yAxisId="acc" orientation="right" {...axisProps} width={64} tickFormatter={compactBRL} domain={["auto", "auto"]} />
                 <Tooltip
                   cursor={{ fill: 'rgba(255,255,255,.04)' }}
                   content={
@@ -167,15 +169,16 @@ export default function FluxoCaixa() {
                     />
                   }
                 />
-                <Bar dataKey="entradas" stackId="e" fill={CHART_COLORS.white} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
+                <Bar yAxisId="v" dataKey="entradas" stackId="e" fill={CHART_COLORS.white} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
                 {projected && (
-                  <Bar dataKey="entradas_previstas" stackId="e" fill="rgba(255,255,255,.35)" radius={[8, 8, 0, 0]} maxBarSize={28} />
+                  <Bar yAxisId="v" dataKey="entradas_previstas" stackId="e" fill="rgba(255,255,255,.35)" radius={[8, 8, 0, 0]} maxBarSize={28} />
                 )}
-                <Bar dataKey="saidas" stackId="s" fill={CHART_COLORS.orange} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
+                <Bar yAxisId="v" dataKey="saidas" stackId="s" fill={CHART_COLORS.orange} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
                 {projected && (
-                  <Bar dataKey="saidas_previstas" stackId="s" fill="rgba(238,75,31,.4)" radius={[8, 8, 0, 0]} maxBarSize={28} />
+                  <Bar yAxisId="v" dataKey="saidas_previstas" stackId="s" fill="rgba(238,75,31,.4)" radius={[8, 8, 0, 0]} maxBarSize={28} />
                 )}
                 <Line
+                  yAxisId="acc"
                   type="monotone"
                   dataKey="saldo_acumulado"
                   stroke={CHART_COLORS.yellow}
@@ -219,7 +222,7 @@ export default function FluxoCaixa() {
               </TR>
               {flow.rows.map((r) => (
                 <TR key={r.month}>
-                  <TD className="whitespace-nowrap capitalize">{monthLongLabel(r.month)}</TD>
+                  <TD className="whitespace-nowrap">{capFirst(monthLongLabel(r.month))}</TD>
                   <TD numeric tone="positive">
                     {formatBRL(r.entradas)}
                   </TD>
@@ -353,9 +356,9 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
               <TH>Categoria</TH>
               <TH>Tipo</TH>
               <TH align="right">Valor</TH>
-              <TH align="right">
-                <span className="sr-only">Ações</span>
-              </TH>
+              <TH align="right" className="relative">
+                  <span className="sr-only">Ações</span>
+                </TH>
             </tr>
           </THead>
           <TBody>

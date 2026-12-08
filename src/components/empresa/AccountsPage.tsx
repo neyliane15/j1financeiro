@@ -297,21 +297,21 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Total do período"
-          value={kpis.total}
+          value={list.isError ? '—' : kpis.total}
           loading={list.isLoading}
           hint={`${pluralCount(kpis.totalCount)} com vencimento em ${period.label}`}
         />
         <KpiCard
           title={cfg.settledLabel}
-          value={kpis.settled}
+          value={list.isError ? '—' : kpis.settled}
           tone="positive"
           loading={list.isLoading}
           hint={pluralCount(kpis.settledCount)}
         />
-        <KpiCard title="Pendente" value={kpis.pending} loading={list.isLoading} hint={pluralCount(kpis.pendingCount)} />
+        <KpiCard title="Pendente" value={list.isError ? '—' : kpis.pending} loading={list.isLoading} hint={pluralCount(kpis.pendingCount)} />
         <KpiCard
           title="Vencido"
-          value={kpis.overdue}
+          value={list.isError ? '—' : kpis.overdue}
           tone={kpis.overdue > 0 ? 'negative' : 'default'}
           loading={list.isLoading}
           hint={pluralCount(kpis.overdueCount)}
@@ -393,7 +393,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                 <TH>Competência</TH>
                 <TH align="right">Valor</TH>
                 <TH align="center">Status</TH>
-                <TH align="right">
+                <TH align="right" className="relative">
                   <span className="sr-only">Ações</span>
                 </TH>
               </tr>

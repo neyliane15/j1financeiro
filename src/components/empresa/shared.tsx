@@ -132,7 +132,7 @@ export function QueryError({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-center justify-center gap-3 rounded-sub border border-negative/30 bg-negative-soft/40 px-6 py-8 text-center',
+        'flex flex-col items-center justify-center gap-3 rounded-sub border border-negative/25 bg-negative/[0.06] px-6 py-8 text-center',
         className,
       )}
     >
@@ -228,7 +228,7 @@ export function MiniStat({
       {loading ? (
         <Skeleton className="h-7 w-28" />
       ) : (
-        <span className={cn('truncate text-xl font-medium tabular-nums tracking-tight', valueClassName)}>{value}</span>
+        <span className={cn('truncate text-[17px] font-medium tabular-nums tracking-tight sm:text-xl', valueClassName)}>{value}</span>
       )}
       {hint && <span className="text-[11px] text-muted">{hint}</span>}
     </Card>
@@ -269,3 +269,6 @@ export function IconLink({ to, label, icon, className }: { to: string; label: st
     </Link>
   )
 }
+
+/** "janeiro de 2026" -> "Janeiro de 2026" */
+export const capFirst = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t)

@@ -33,6 +33,7 @@ import {
   monthTick,
   num,
   ratio,
+  capFirst,
   sumBy,
 } from '@/components/empresa/shared'
 import { supabase } from '@/lib/supabase'
@@ -210,14 +211,14 @@ export default function Comparativo() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Resultado DRE"
-          value={tot.dre}
+          value={data.isError ? '—' : tot.dre}
           loading={loading}
           tone={tot.dre < 0 ? 'negative' : 'default'}
           hint="Regime de competência"
         />
         <KpiCard
           title="Saldo de caixa"
-          value={tot.caixa}
+          value={data.isError ? '—' : tot.caixa}
           loading={loading}
           tone={tot.caixa < 0 ? 'negative' : 'default'}
           hint="Regime de caixa (entradas − saídas)"
@@ -225,7 +226,7 @@ export default function Comparativo() {
         <KpiCard
           variant="accent"
           title="Diferença (DRE − Caixa)"
-          value={tot.diff}
+          value={data.isError ? '—' : tot.diff}
           loading={loading}
           icon={<Scale size={18} />}
           hint={
@@ -238,7 +239,7 @@ export default function Comparativo() {
         />
         <KpiCard
           title="Conversão em caixa"
-          value={tot.conv === null ? '—' : formatPercent(tot.conv)}
+          value={data.isError ? '—' : tot.conv === null ? '—' : formatPercent(tot.conv)}
           loading={loading}
           tone={tot.conv === null ? 'default' : tot.conv >= 1 ? 'positive' : tot.conv < 0.5 ? 'negative' : 'default'}
           hint={tot.conv === null ? 'Sem resultado positivo no período' : 'Saldo de caixa ÷ resultado DRE'}
@@ -287,7 +288,7 @@ export default function Comparativo() {
                   <Bar dataKey="resultado_dre" fill={CHART_COLORS.orange} radius={[8, 8, 0, 0]} maxBarSize={28} />
                   <Bar dataKey="saldo_caixa" fill={CHART_COLORS.yellow} radius={[8, 8, 0, 0]} maxBarSize={28} />
                   <Line
-                    type="monotone"
+                    type="linear"
                     dataKey="diferenca"
                     stroke={CHART_COLORS.white}
                     strokeWidth={2}
@@ -356,7 +357,7 @@ export default function Comparativo() {
                 const cause = monthCause.get(r.month)
                 return (
                   <TR key={r.month}>
-                    <TD className="whitespace-nowrap capitalize">{monthLongLabel(r.month)}</TD>
+                    <TD className="whitespace-nowrap">{capFirst(monthLongLabel(r.month))}</TD>
                     <TD numeric tone={r.resultado_dre < 0 ? 'negative' : undefined}>
                       {formatBRL(r.resultado_dre)}
                     </TD>
@@ -419,9 +420,19 @@ function ConversionPill({ value }: { value: number | null }) {
 }
 
 function CausesList({ breakdown, total }: { breakdown: Breakdown; total: number }) {
-  const items = CAUSES.map((c) => ({ ...c, value: Math.round(breakdown[c.key] * 100) / 100 }))
-    .filter((c) => Math.abs(c.value) >= 0.01)
-    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+  const base: { key: string; title: string; text: string; value: number }[] = CAUSES.map((c) => ({
+    ...c,
+    value: Math.round(breakdown[c.key] * 100) / 100,
+  }))
+  // diferença não explicada pelas contas (ex.: categorias atípicas em lançamentos) — mantém a soma igual ao total
+  const rest = Math.round((total - base.reduce((t, c) => t + c.value, 0)) * 100) / 100
+  base.push({
+    key: 'outros',
+    title: 'Outros ajustes',
+    text: 'Lançamentos classificados em grupos atípicos da DRE (ex.: despesa em categoria de receita) ou arredondamentos.',
+    value: rest,
+  })
+  const items = base.filter((c) => Math.abs(c.value) >= 0.01).sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
   if (items.length === 0)
     return (
       <p className="rounded-sub bg-subtle p-4 text-sm text-muted">

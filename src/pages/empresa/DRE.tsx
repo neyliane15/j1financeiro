@@ -163,14 +163,14 @@ export default function DRE() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Receita líquida"
-          value={num(totalsRow.receita_liquida)}
+          value={summary.isError ? '—' : num(totalsRow.receita_liquida)}
           loading={loading}
           change={cmp(num(totalsRow.receita_liquida), num(prevTotals.receita_liquida))}
           hint={`Receita bruta: ${formatBRL(rb)}`}
         />
         <KpiCard
           title="Lucro bruto"
-          value={num(totalsRow.lucro_bruto)}
+          value={summary.isError ? '—' : num(totalsRow.lucro_bruto)}
           loading={loading}
           tone={num(totalsRow.lucro_bruto) < 0 ? 'negative' : 'default'}
           change={cmp(num(totalsRow.lucro_bruto), num(prevTotals.lucro_bruto))}
@@ -179,7 +179,7 @@ export default function DRE() {
         <KpiCard
           variant="accent"
           title="Resultado líquido"
-          value={num(totalsRow.resultado_liquido)}
+          value={summary.isError ? '—' : num(totalsRow.resultado_liquido)}
           loading={loading}
           icon={<TrendingUp size={18} />}
           change={cmp(num(totalsRow.resultado_liquido), num(prevTotals.resultado_liquido))}
@@ -187,7 +187,7 @@ export default function DRE() {
         />
         <KpiCard
           title="Margem líquida"
-          value={margin === null ? '—' : formatPercent(margin)}
+          value={summary.isError ? '—' : margin === null ? '—' : formatPercent(margin)}
           loading={loading}
           icon={<Percent size={18} />}
           tone={margin !== null && margin < 0 ? 'negative' : 'positive'}
@@ -250,14 +250,14 @@ export default function DRE() {
                       <tr
                         className={cn(
                           'border-b border-line',
-                          result && 'bg-white/[0.03]',
-                          line.strong && 'bg-orange-soft',
+                          result && 'bg-[#1E1E20]',
+                          line.strong && 'bg-[#2A1A15]',
                         )}
                       >
                         <td
                           className={cn(
                             'sticky left-0 z-10 whitespace-nowrap px-3 py-3',
-                            line.strong ? 'bg-[#2a1a15]' : result ? 'bg-[#1c1c1e]' : 'bg-card',
+                            line.strong ? 'bg-[#2A1A15]' : result ? 'bg-[#1E1E20]' : 'bg-card',
                           )}
                         >
                           {canExpand ? (
@@ -385,7 +385,7 @@ function ValueCell({ value, bold, muted, small }: { value: number; bold?: boolea
   return (
     <td
       className={cn(
-        'whitespace-nowrap px-3 text-right tabular-nums',
+        'whitespace-nowrap px-2.5 text-right text-[13px] tabular-nums',
         small ? 'py-2' : 'py-3',
         bold && 'font-semibold',
         zero ? 'text-muted/60' : value < 0 ? 'text-negative' : muted ? 'text-fg/80' : 'text-fg',
