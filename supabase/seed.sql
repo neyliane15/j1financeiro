@@ -36,7 +36,6 @@ declare
   cl2 uuid := '00000000-0000-4000-8000-0000000c1e02';
   cl3 uuid := '00000000-0000-4000-8000-0000000c1e03';
 
-  function_cat text;
 begin
   -- -------------------------------------------------------------------
   -- Contas a pagar (~30): (mês relativo, dia venc., descrição, fornecedor, categoria, valor)
