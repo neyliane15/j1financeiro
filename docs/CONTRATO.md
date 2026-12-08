@@ -17,7 +17,7 @@ src/
   lib/types.ts           tipos TS das tabelas abaixo
   contexts/AuthContext.tsx  { session, profile, loading, signIn, signOut, isAdmin }
   components/ui/         Card, Button, Input, Select, Modal, Badge, Table, KpiCard, EmptyState, PageHeader, Spinner
-  components/layout/     AppLayout (sidebar + topbar), ProtectedRoute
+  components/layout/     AppLayout (topbar com navegação em pílulas + sub-abas), ProtectedRoute
   pages/auth/Login.tsx
   pages/empresa/         Dashboard, ContasPagar, ContasReceber, FluxoCaixa, DRE, Comparativo
   pages/cliente/         Clientes (lista), CaixaCliente, Orcamento
@@ -47,7 +47,7 @@ supabase/
 | `/admin/empresas` | Admin: empresas e usuários | admin |
 
 Admin (role `admin`) após login vai para `/admin/empresas`; usuários de empresa vão para `/empresa`.
-Sidebar com dois grupos: **Empresa** e **Cliente** (+ grupo **Admin** só para admin).
+Navegação superior em pílulas com dois grupos: **Empresa** e **Cliente** (+ **Admin** só para admin) — ver Design system.
 
 ## Modelo de dados (schema `public`)
 
@@ -124,15 +124,16 @@ Edge Function `admin-users` (Deno, usa `SUPABASE_SERVICE_ROLE_KEY`), valida que 
 Frontend chama `supabase.functions.invoke('admin-users', { body })`.
 Primeiro admin: script SQL `supabase/bootstrap_admin.sql` documentado (promove um usuário existente a admin pelo e-mail).
 
-## Design system (estilo FinPoint – widgets de dashboard de investimento)
-- Fundo do app: `#EEF0F3` (canvas cinza claro). Cards: brancos `#FFFFFF`, `rounded-[28px]`, sem borda ou borda `#E6E8EC`, sombra muito suave `0 1px 2px rgba(16,24,40,.04)`. Padding 24px.
-- Card de destaque escuro: `#111315` com texto branco (ex.: saldo total / KPI principal).
-- Acento primário: lime `#C8F25A` (fundo de botões primários com texto `#111315`, barras de gráfico em destaque, pill ativo na sidebar). Secundário: violeta `#8E7CF8`. Positivo `#22A06B`, negativo `#E5484D`, alerta `#F5A524`. Texto principal `#111315`, secundário `#6B7280`.
-- Tipografia: `Manrope` (Google Fonts) 400/500/600/700/800; números grandes em 28–36px peso 700, `tabular-nums`.
-- Sidebar lateral fixa (largura 260px) branca, cantos arredondados, com logo "J1 Financeiro", itens com ícones lucide em pílulas (`rounded-full`), item ativo com fundo `#111315` e texto branco ou lime. Topbar com título da página, seletor de período e avatar/menu do usuário.
-- Grids de widgets (`grid gap-5`), KPIs em cards com ícone em círculo, valor grande, variação em badge pill (verde/vermelho).
-- Gráficos (recharts): barras com `radius=[10,10,10,10]`, cores lime/escuro/violeta, grid horizontal tracejado suave, sem bordas pesadas, tooltip em card escuro arredondado.
-- Tabelas dentro de cards: cabeçalho cinza pequeno uppercase `text-xs`, linhas com hover `#F7F8FA`, valores alinhados à direita, entradas em verde, saídas em vermelho.
-- Badges de status em pílula: pago/recebido (verde claro), pendente (amarelo claro), vencido (vermelho claro), comprado (lime), orçado (violeta claro), cancelado (cinza).
-- Modais com cantos 28px, overlay escuro translúcido com blur.
-- Responsivo: sidebar vira drawer < 1024px.
+## Design system (layout de referência: FinPoint – tema ESCURO, ver docs/layout-referencia.png)
+- **Tema escuro.** Fundo da página `#0B0B0C`. App dentro de um "frame" arredondado (`rounded-[40px]`, borda `#2A2A2C`, fundo `#121213`, padding 24px) quando a tela é larga.
+- Cards: fundo `#18181A`, borda sutil `#242427`, `rounded-[24px]`, padding 20–24px. Sub-cards internos (mini KPIs): fundo `#202022`, `rounded-[16px]`, com um pequeno traço vertical colorido antes do rótulo (laranja/verde).
+- **Acento principal: laranja `#EE4B1F`** (card de destaque inteiro em laranja com gráfico de área, botões primários). Destaques: amarelo `#FFC72C`, branco `#FFFFFF`, verde `#3DDC84` (positivo), vermelho `#FF5A4E` (negativo). Texto principal `#F5F5F5`, secundário `#8A8A8E`, linhas/grid `#2A2A2C`.
+- **Navegação no topo (não sidebar):** barra superior com logo "J1 Financeiro" (ícone + nome) em pílula escura, menu em pílula com abas; aba ativa = pílula BRANCA com texto preto; demais texto cinza claro. À direita botões redondos (busca, notificações) e avatar com menu (nome, empresa, sair). Segundo nível de abas (sub-pílulas) para as seções de cada página: **Empresa** → Visão geral, Contas a Pagar, Contas a Receber, Fluxo de Caixa, DRE, DRE x Caixa; **Cliente** → Clientes, Caixa do Cliente, Orçamento; **Admin** (só admin) → Empresas & Usuários. Mobile: menu vira drawer/scroll horizontal.
+- Badges de variação em pílula: verde claro `#3DDC84` com texto escuro e seta ↗, ou branco com texto escuro e seta ↙.
+- Botões auxiliares: círculos 40px com borda `#2A2A2C` e ícone (↗, refresh, filtro). Filtros/selects em pílula escura com borda.
+- Seletor de período em pílulas pequenas (1M, 3M, 6M, 1A, Tudo) com ativo sublinhado/branco.
+- Gráficos (recharts): área laranja com linha amarela (como "Portfolio Value"), barras arredondadas em laranja / amarelo / branco sobre trilho com **hachura diagonal** (`pattern` SVG de listras cinza `#2A2A2C`) representando o "vazio" (como "Allocation Performance"); gauge semicircular verde para indicadores tipo score (ex.: margem, % do orçamento consumido). Tooltip: card preto `#0B0B0C` rounded-[14px] com borda `#2A2A2C`, valores brancos e badge.
+- Tipografia: `Inter` (Google Fonts) 400/500/600/700; números grandes 32–40px peso 500–600, `tabular-nums`, com o símbolo R$.
+- Tabelas em card escuro: cabeçalho `text-xs` cinza, linhas separadas por `#242427`, hover `#1F1F22`; entradas em verde, saídas em vermelho/laranja; valores à direita.
+- Status em pílula: pago/recebido (verde), pendente (amarelo), vencido (vermelho), comprado (laranja), orçado (branco/cinza), cancelado (cinza escuro riscado).
+- Modais: card `#18181A` rounded-[24px], overlay preto 70% com blur. Inputs: fundo `#202022`, borda `#2A2A2C`, rounded-[14px], foco com borda laranja.
