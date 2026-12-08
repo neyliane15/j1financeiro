@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
@@ -6,17 +7,19 @@ import { PageSpinner } from '@/components/ui/Spinner'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute'
 import Login from '@/pages/auth/Login'
-import Dashboard from '@/pages/empresa/Dashboard'
-import ContasPagar from '@/pages/empresa/ContasPagar'
-import ContasReceber from '@/pages/empresa/ContasReceber'
-import FluxoCaixa from '@/pages/empresa/FluxoCaixa'
-import DRE from '@/pages/empresa/DRE'
-import Comparativo from '@/pages/empresa/Comparativo'
-import Clientes from '@/pages/cliente/Clientes'
-import CaixaCliente from '@/pages/cliente/CaixaCliente'
-import Orcamento from '@/pages/cliente/Orcamento'
-import Empresas from '@/pages/admin/Empresas'
 import NotFound from '@/pages/NotFound'
+
+// Code-splitting: cada página é carregada sob demanda (recharts etc. fora do bundle inicial)
+const Dashboard = lazy(() => import('@/pages/empresa/Dashboard'))
+const ContasPagar = lazy(() => import('@/pages/empresa/ContasPagar'))
+const ContasReceber = lazy(() => import('@/pages/empresa/ContasReceber'))
+const FluxoCaixa = lazy(() => import('@/pages/empresa/FluxoCaixa'))
+const DRE = lazy(() => import('@/pages/empresa/DRE'))
+const Comparativo = lazy(() => import('@/pages/empresa/Comparativo'))
+const Clientes = lazy(() => import('@/pages/cliente/Clientes'))
+const CaixaCliente = lazy(() => import('@/pages/cliente/CaixaCliente'))
+const Orcamento = lazy(() => import('@/pages/cliente/Orcamento'))
+const Empresas = lazy(() => import('@/pages/admin/Empresas'))
 
 export const queryClient = new QueryClient({
   defaultOptions: {

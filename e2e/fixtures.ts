@@ -75,12 +75,12 @@ export async function expectNoHorizontalOverflow(page: Page) {
 /** Texto normalizado das células de uma linha (espaços colapsados, NBSP -> espaço). */
 export async function rowCells(row: ReturnType<Page['locator']>) {
   const cells = await row.locator('td,th').allInnerTexts()
-  return cells.map((c) => c.replace(/ /g, ' ').replace(/\s+/g, ' ').trim())
+  return cells.map((c) => c.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim())
 }
 
 /** "R$ 1.234,56" no formato do Intl pt-BR (com espaço normal). */
 export function brl(v: number) {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v).replace(/ /g, ' ')
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v).replace(/\u00a0/g, ' ')
 }
 
 // ---------------------------------------------------------------------------

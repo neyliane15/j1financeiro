@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/components/ui/cn'
 import { IconButton } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { PageSpinner } from '@/components/ui/Spinner'
 import { USER_ROLE_LABEL } from '@/lib/types'
 import { Logo } from './Logo'
 import { NAV_SECTIONS, lastClientId, rememberClient, sectionForPath, type NavItem, type NavSection } from './nav'
@@ -143,7 +144,9 @@ export function AppLayout() {
         )}
 
         <main className="mt-5 flex-1">
-          <Outlet />
+          <Suspense fallback={<PageSpinner />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
@@ -277,7 +280,11 @@ function MobileDrawer({
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in" onClick={onClose} />
-      <aside className="absolute inset-y-0 left-0 flex w-[290px] max-w-[85vw] flex-col gap-4 overflow-y-auto border-r border-edge bg-frame p-4 animate-slide-in">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu de navegação"
+        className="absolute inset-y-0 left-0 flex w-[290px] max-w-[85vw] flex-col gap-4 overflow-y-auto border-r border-edge bg-frame p-4 animate-slide-in">
         <div className="flex items-center justify-between">
           <Logo />
           <IconButton label="Fechar menu" icon={<X size={18} />} onClick={onClose} />

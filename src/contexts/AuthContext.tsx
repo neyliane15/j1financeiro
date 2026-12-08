@@ -31,6 +31,9 @@ function translateAuthError(message: string): string {
   const m = message.toLowerCase()
   if (m.includes('invalid login credentials')) return 'E-mail ou senha inválidos.'
   if (m.includes('email not confirmed')) return 'E-mail ainda não confirmado.'
+  // usuário desativado pelo admin (a Edge Function aplica ban no Auth)
+  if (m.includes('banned')) return 'Usuário inativo. Fale com o administrador.'
+  if (m.includes('rate limit') || m.includes('too many')) return 'Muitas tentativas. Aguarde alguns instantes e tente novamente.'
   if (m.includes('failed to fetch') || m.includes('network')) return 'Não foi possível conectar ao servidor.'
   return message
 }

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from './cn'
@@ -44,6 +44,9 @@ export function Modal({
     }
   }, [open, onClose])
 
+  const titleId = useId()
+  const descId = useId()
+
   if (!open) return null
 
   return createPortal(
@@ -56,6 +59,8 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descId : undefined}
         className={cn(
           'relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-card bg-card shadow-pop border border-line sm:rounded-card animate-pop-in',
           sizes[size],
@@ -65,8 +70,16 @@ export function Modal({
         {(title || description) && (
           <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
             <div>
-              {title && <h2 className="text-lg font-semibold text-fg">{title}</h2>}
-              {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+              {title && (
+                <h2 id={titleId} className="text-lg font-semibold text-fg">
+                  {title}
+                </h2>
+              )}
+              {description && (
+                <p id={descId} className="mt-1 text-sm text-muted">
+                  {description}
+                </p>
+              )}
             </div>
             <button
               type="button"

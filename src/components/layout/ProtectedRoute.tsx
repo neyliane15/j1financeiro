@@ -60,6 +60,16 @@ export function ProtectedRoute({ children, adminOnly }: ProtectedRouteProps) {
           message="Seu acesso está desativado. Fale com o administrador."
         />
       )
+    // empresa inativa: o RLS deixa de retornar a empresa (current_company_id() = null),
+    // então profile.company_id preenchido + company null => empresa inativa
+    if (profile?.company_id && !company)
+      return (
+        <Blocked
+          icon={<Building2 size={24} />}
+          title="Empresa inativa"
+          message="O acesso desta empresa está desativado. Fale com o administrador do sistema."
+        />
+      )
     if (!profile?.company_id || !company)
       return (
         <Blocked

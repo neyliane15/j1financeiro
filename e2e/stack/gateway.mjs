@@ -394,11 +394,17 @@ async function handleAuth(req, res, url) {
 // ---------------------------------------------------------------------------
 // Proxy
 // ---------------------------------------------------------------------------
-function proxy(req, res, port, path, extraHeaders = {}) {
+function proxy(req, res, port, path, extraHeaders = {}, ownCors = true) {
   const headers = { ...req.headers, ...extraHeaders, host: `127.0.0.1:${port}` }
   delete headers.origin
   const up = http.request({ host: '127.0.0.1', port, method: req.method, path, headers }, (upRes) => {
-    const h = { ...upRes.headers, ...corsHeaders(req) }
+    // ownCors: o gateway responde CORS (REST). Senão, mantém o CORS do upstream
+    // (Edge Functions tratam o próprio CORS, como no Supabase).
+    const h = { ...upRes.headers }
+    if (ownCors) {
+      for (const k of Object.keys(h)) if (k.startsWith('access-control-')) delete h[k]
+      Object.assign(h, corsHeaders(req))
+    }
     res.writeHead(upRes.statusCode || 502, h)
     upRes.pipe(res)
   })
@@ -443,7 +449,7 @@ const server = http.createServer(async (req, res) => {
         if (!claims) return send(req, res, 401, { code: 401, message: 'Invalid JWT' })
       }
       const rest = url.pathname.split('/').slice(4).join('/')
-      return proxy(req, res, port, '/' + rest + url.search)
+      return proxy(req, res, port, '/' + rest + url.search, {}, false)
     }
 
     return send(req, res, 404, { message: 'no Route matched with those values' })
