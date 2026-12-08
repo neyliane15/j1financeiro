@@ -13,7 +13,7 @@ function toNumber(value: number | string | null | undefined): number {
 /** Formata número (ou string numérica do Postgres) como moeda BRL: "R$ 1.234,56". */
 export function formatBRL(value: number | string | null | undefined): string {
   // Intl usa espaço não separável; normalizamos para espaço comum.
-  return brl.format(toNumber(value)).replace(/ /g, ' ')
+  return brl.format(toNumber(value)).replace(/\u00A0/g, ' ')
 }
 
 /** Formata número com 2 casas no padrão pt-BR, sem símbolo: "1.234,56". */
