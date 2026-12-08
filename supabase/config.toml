@@ -1,0 +1,6 @@
+# Configuração mínima do Supabase CLI para este projeto.
+project_id = "j1financeiro"
+
+[functions.admin-users]
+# O gateway exige um JWT válido; a função ainda confere profiles.role = 'admin'.
+verify_jwt = true
