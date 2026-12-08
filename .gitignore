@@ -19,3 +19,4 @@ supabase/.branches
 /test-results
 /playwright-report
 /e2e/.bin
+entrega/
