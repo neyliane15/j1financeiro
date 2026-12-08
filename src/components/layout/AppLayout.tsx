@@ -220,6 +220,7 @@ function UserMenu({ name, subtitle, onSignOut }: { name: string; subtitle: strin
         className="flex h-11 items-center gap-2 rounded-full border border-edge bg-card p-1 pr-3 transition-colors hover:bg-hover"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Menu do usuário: ${name}`}
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-orange to-yellow text-xs font-bold text-ink">
           {initials(name)}
