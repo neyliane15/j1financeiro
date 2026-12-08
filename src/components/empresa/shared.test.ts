@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { capFirst, changePct, compactBRL, num, previousPeriod, ratio, sumBy } from './shared'
+
+describe('helpers da empresa', () => {
+  it('num converte numeric do PostgREST', () => {
+    expect(num('12.5')).toBe(12.5)
+    expect(num(null)).toBe(0)
+    expect(num('abc')).toBe(0)
+  })
+  it('sumBy arredonda em centavos', () => {
+    expect(sumBy([{ v: 0.1 }, { v: '0.2' }], (r) => r.v)).toBe(0.3)
+  })
+  it('previousPeriod mantém a quantidade de meses', () => {
+    expect(previousPeriod({ inicio: '2026-07', fim: '2026-12' })).toEqual({ inicio: '2026-01', fim: '2026-06' })
+    expect(previousPeriod({ inicio: '2026-01', fim: '2026-01' })).toEqual({ inicio: '2025-12', fim: '2025-12' })
+  })
+  it('changePct e ratio tratam divisão por zero', () => {
+    expect(changePct(110, 100)).toBeCloseTo(10)
+    expect(changePct(-50, -100)).toBeCloseTo(50)
+    expect(changePct(10, 0)).toBeNull()
+    expect(ratio(1, 0)).toBeNull()
+  })
+  it('compactBRL e capFirst', () => {
+    expect(compactBRL(12500)).toBe('12,5 mil')
+    expect(compactBRL(-2_000_000)).toBe('−2 mi')
+    expect(capFirst('julho de 2026')).toBe('Julho de 2026')
+  })
+})

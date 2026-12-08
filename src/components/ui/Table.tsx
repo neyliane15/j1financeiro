@@ -41,7 +41,7 @@ export function TH({ className, align = 'left', ...rest }: THProps) {
   return (
     <th
       className={cn(
-        'whitespace-nowrap px-3 py-3 text-xs font-medium text-muted',
+        'relative whitespace-nowrap px-3 py-3 text-xs font-medium text-muted',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         className,
       )}
