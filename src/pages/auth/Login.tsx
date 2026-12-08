@@ -219,7 +219,7 @@ export default function Login() {
             </Button>
           </form>
 
-          <p className="mt-10 text-center text-xs text-muted">© {new Date().getFullYear()} J1 Financeiro</p>
+          <p className="mt-10 text-center text-xs text-muted">© {new Date().getFullYear()} Prumo</p>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, ArrowUpRight, RefreshCw } from 'lucide-react'
 import { addMonths, differenceInCalendarMonths, format, parse, startOfMonth } from 'date-fns'
 import type { QueryKey } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
@@ -248,5 +249,23 @@ export function ChartLegend({ items }: { items: { label: string; color: string; 
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Link com aparência de botão redondo (↗) — evita <button> dentro de <a>. */
+export function IconLink({ to, label, icon, className }: { to: string; label: string; icon?: ReactNode; className?: string }) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      title={label}
+      className={cn(
+        'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-edge text-fg transition-colors hover:bg-hover',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60',
+        className,
+      )}
+    >
+      {icon ?? <ArrowUpRight size={16} />}
+    </Link>
   )
 }

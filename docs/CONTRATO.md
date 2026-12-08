@@ -1,4 +1,4 @@
-# J1 Financeiro — Contrato do sistema (fonte única de verdade)
+# Prumo — Contrato do sistema (fonte única de verdade)
 
 Todos os agentes (projeto, backend, frontend, testes) DEVEM seguir este documento.
 Idioma da interface: **português do Brasil**. Moeda: BRL (`Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'})`). Datas `dd/MM/yyyy`.
@@ -128,7 +128,7 @@ Primeiro admin: script SQL `supabase/bootstrap_admin.sql` documentado (promove u
 - **Tema escuro.** Fundo da página `#0B0B0C`. App dentro de um "frame" arredondado (`rounded-[40px]`, borda `#2A2A2C`, fundo `#121213`, padding 24px) quando a tela é larga.
 - Cards: fundo `#18181A`, borda sutil `#242427`, `rounded-[24px]`, padding 20–24px. Sub-cards internos (mini KPIs): fundo `#202022`, `rounded-[16px]`, com um pequeno traço vertical colorido antes do rótulo (laranja/verde).
 - **Acento principal: laranja `#EE4B1F`** (card de destaque inteiro em laranja com gráfico de área, botões primários). Destaques: amarelo `#FFC72C`, branco `#FFFFFF`, verde `#3DDC84` (positivo), vermelho `#FF5A4E` (negativo). Texto principal `#F5F5F5`, secundário `#8A8A8E`, linhas/grid `#2A2A2C`.
-- **Navegação no topo (não sidebar):** barra superior com logo "J1 Financeiro" (ícone + nome) em pílula escura, menu em pílula com abas; aba ativa = pílula BRANCA com texto preto; demais texto cinza claro. À direita botões redondos (busca, notificações) e avatar com menu (nome, empresa, sair). Segundo nível de abas (sub-pílulas) para as seções de cada página: **Empresa** → Visão geral, Contas a Pagar, Contas a Receber, Fluxo de Caixa, DRE, DRE x Caixa; **Cliente** → Clientes, Caixa do Cliente, Orçamento; **Admin** (só admin) → Empresas & Usuários. Mobile: menu vira drawer/scroll horizontal.
+- **Navegação no topo (não sidebar):** barra superior com logo "Prumo" (símbolo de prumo em quadrado laranja + nome "Prumo.") em pílula escura, menu em pílula com abas; aba ativa = pílula BRANCA com texto preto; demais texto cinza claro. À direita botões redondos (busca, notificações) e avatar com menu (nome, empresa, sair). Segundo nível de abas (sub-pílulas) para as seções de cada página: **Empresa** → Visão geral, Contas a Pagar, Contas a Receber, Fluxo de Caixa, DRE, DRE x Caixa; **Cliente** → Clientes, Caixa do Cliente, Orçamento; **Admin** (só admin) → Empresas & Usuários. Mobile: menu vira drawer/scroll horizontal.
 - Badges de variação em pílula: verde claro `#3DDC84` com texto escuro e seta ↗, ou branco com texto escuro e seta ↙.
 - Botões auxiliares: círculos 40px com borda `#2A2A2C` e ícone (↗, refresh, filtro). Filtros/selects em pílula escura com borda.
 - Seletor de período em pílulas pequenas (1M, 3M, 6M, 1A, Tudo) com ativo sublinhado/branco.

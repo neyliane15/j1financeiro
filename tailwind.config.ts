@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss'
 
 /**
- * Design system J1 Financeiro — tema escuro estilo FinPoint (docs/CONTRATO.md).
+ * Design system Prumo — tema escuro estilo FinPoint (docs/CONTRATO.md).
  */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],

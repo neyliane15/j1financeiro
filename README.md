@@ -1,4 +1,4 @@
-# J1 Financeiro
+# Prumo — Gestão financeira de empresas e obras
 
 Sistema financeiro web para empresas (contas a pagar/receber, fluxo de caixa, DRE e comparativo DRE x Caixa) e para o controle de **clientes/obras** (caixa do cliente e orçamento — itens comprados abatem automaticamente o caixa do cliente).
 
