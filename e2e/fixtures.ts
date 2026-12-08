@@ -1,0 +1,138 @@
+import { test as base, expect, type Page } from '@playwright/test'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import {
+  ADMIN_EMAIL,
+  ADMIN_PASSWORD,
+  ANON_KEY,
+  SUPABASE_URL,
+} from './stack/config.mjs'
+
+export { expect }
+export * from './stack/config.mjs'
+
+/**
+ * `test` com verificação automática de erros no console do navegador:
+ * qualquer console.error / pageerror não previsto falha o teste.
+ * Use `consoleGuard.allow(/regex/)` para erros esperados (ex.: 400 do login inválido).
+ */
+export const test = base.extend<{ consoleGuard: { allow: (re: RegExp) => void } }>({
+  consoleGuard: [
+    async ({ page }, use) => {
+      const errors: string[] = []
+      const allowed: RegExp[] = []
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(`${m.text()} @ ${m.location().url}`)
+      })
+      page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+      await use({ allow: (re) => allowed.push(re) })
+      const unexpected = errors.filter((e) => !allowed.some((r) => r.test(e)))
+      expect(unexpected, 'Erros inesperados no console do navegador').toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+// ---------------------------------------------------------------------------
+// UI helpers
+// ---------------------------------------------------------------------------
+export async function login(page: Page, email: string, password: string) {
+  await page.goto('/login')
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Senha', { exact: false }).first().fill(password)
+  await page.getByRole('button', { name: 'Entrar' }).click()
+}
+
+export async function loginAs(page: Page, email: string, password: string, expectedPath: RegExp) {
+  await login(page, email, password)
+  await expect(page).toHaveURL(expectedPath)
+}
+
+export async function logout(page: Page) {
+  await page.getByRole('button', { name: /Menu do usuário/ }).click()
+  await page.getByRole('menuitem', { name: 'Sair' }).click()
+  await expect(page).toHaveURL(/\/login/)
+}
+
+export function dialog(page: Page, name?: string | RegExp) {
+  return name ? page.getByRole('dialog', { name }) : page.getByRole('dialog')
+}
+
+/** Toast de sucesso/erro (role=status). */
+export function toast(page: Page, text: string | RegExp) {
+  return page.getByRole('status').filter({ hasText: text })
+}
+
+/** Garante que não há rolagem horizontal na página. */
+export async function expectNoHorizontalOverflow(page: Page) {
+  const r = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+    width: window.innerWidth,
+  }))
+  expect(Math.max(r.scroll, r.body), `overflow horizontal em ${page.url()}`).toBeLessThanOrEqual(r.width + 1)
+}
+
+/** Texto normalizado das células de uma linha (espaços colapsados, NBSP -> espaço). */
+export async function rowCells(row: ReturnType<Page['locator']>) {
+  const cells = await row.locator('td,th').allInnerTexts()
+  return cells.map((c) => c.replace(/ /g, ' ').replace(/\s+/g, ' ').trim())
+}
+
+/** "R$ 1.234,56" no formato do Intl pt-BR (com espaço normal). */
+export function brl(v: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v).replace(/ /g, ' ')
+}
+
+// ---------------------------------------------------------------------------
+// API helpers (supabase-js contra o gateway local)
+// ---------------------------------------------------------------------------
+export function newClient(): SupabaseClient {
+  return createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+}
+
+export async function signedClient(email: string, password: string) {
+  const c = newClient()
+  const { data, error } = await c.auth.signInWithPassword({ email, password })
+  if (error) throw new Error(`login ${email}: ${error.message}`)
+  return { client: c, session: data.session!, userId: data.user!.id }
+}
+
+let adminCache: SupabaseClient | null = null
+export async function adminClient() {
+  if (!adminCache) adminCache = (await signedClient(ADMIN_EMAIL, ADMIN_PASSWORD)).client
+  return adminCache
+}
+
+export function uniq(prefix: string) {
+  return `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
+}
+
+export interface TestCompany {
+  companyId: string
+  userId: string
+  email: string
+  password: string
+  name: string
+}
+
+/** Cria empresa + usuário (company_admin) pela Edge Function real. */
+export async function createCompany(name = uniq('Empresa Teste'), role = 'company_admin'): Promise<TestCompany> {
+  const admin = await adminClient()
+  const email = `${uniq('user').toLowerCase()}@prumo.test`
+  const password = 'Senha@12345'
+  const { data, error } = await admin.functions.invoke('admin-users', {
+    body: {
+      action: 'create_company_user',
+      company: { name },
+      user: { email, password, full_name: `Usuário ${name}`, role },
+    },
+  })
+  if (error) throw new Error(`create_company_user: ${error.message}`)
+  return { companyId: data.company_id, userId: data.user_id, email, password, name }
+}
+
+export async function categoryId(client: SupabaseClient, name: string) {
+  const { data, error } = await client.from('categories').select('id').eq('name', name).single()
+  if (error) throw error
+  return data.id as string
+}

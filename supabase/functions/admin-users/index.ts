@@ -58,8 +58,8 @@ function requireUuid(v: unknown, field: string): string {
 }
 
 function validatePassword(p: unknown): string {
-  if (typeof p !== "string" || p.length < 6) {
-    throw new HttpError(400, "A senha deve ter pelo menos 6 caracteres");
+  if (typeof p !== "string" || p.length < 8) {
+    throw new HttpError(400, "A senha deve ter pelo menos 8 caracteres");
   }
   return p;
 }

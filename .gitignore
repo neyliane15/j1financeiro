@@ -15,3 +15,7 @@ npm-debug.log*
 *.tsbuildinfo
 supabase/.temp
 supabase/.branches
+# E2E
+/test-results
+/playwright-report
+/e2e/.bin
