@@ -12,11 +12,12 @@ import {
   BankAccountSelect,
   BusinessUnitSelect,
   CostCenterSelect,
+  PartyCombobox,
   SubcategoryInput,
 } from './lookups'
 
 export type TxRow = CashTransaction &
-  AccountV2Fields & { categories?: { name: string } | null }
+  AccountV2Fields & { supplier?: string | null; categories?: { name: string } | null }
 
 export interface TxInitial {
   type?: CashType
@@ -53,6 +54,10 @@ export function CashTransactionModal({
   const [costCenterId, setCostCenterId] = useState(row?.cost_center_id ?? '')
   const [bankAccountId, setBankAccountId] = useState(row?.bank_account_id ?? initial?.bank_account_id ?? '')
   const [subcategory, setSubcategory] = useState(row?.subcategory ?? '')
+  const [party, setParty] = useState<{ text: string; partyId: string | null }>({
+    text: row?.supplier ?? '',
+    partyId: row?.party_id ?? null,
+  })
   const hasSubcategory = SUBCATEGORY_ON_ACCOUNTS
   const [errors, setErrors] = useState<{ date?: string; description?: string; amount?: string; unit?: string }>({})
 
@@ -90,6 +95,8 @@ export function CashTransactionModal({
       business_unit_id: unitId || null,
       cost_center_id: costCenterId || null,
       bank_account_id: bankAccountId || null,
+      supplier: party.text.trim() || null,
+      party_id: party.partyId,
     }
     if (hasSubcategory) payload.subcategory = subcategory.trim() || null
     try {
@@ -182,6 +189,14 @@ export function CashTransactionModal({
             setAmount(v)
             setErrors((x) => ({ ...x, amount: undefined }))
           }}
+        />
+        <PartyCombobox
+          label="Fornecedor"
+          text={party.text}
+          partyId={party.partyId}
+          onChange={setParty}
+          className="sm:col-span-2"
+          placeholder="Opcional — cadastro ou texto livre"
         />
         <Select
           label="Categoria"

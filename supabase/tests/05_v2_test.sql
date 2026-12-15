@@ -41,7 +41,9 @@ begin
       ('accounts_receivable','business_unit_id'), ('accounts_receivable','cost_center_id'),
       ('accounts_receivable','bank_account_id'), ('accounts_receivable','party_id'),
       ('cash_transactions','business_unit_id'), ('cash_transactions','cost_center_id'),
-      ('cash_transactions','bank_account_id'),
+      ('cash_transactions','bank_account_id'), ('cash_transactions','party_id'), ('cash_transactions','supplier'),
+      ('cash_transactions','subcategory'), ('accounts_payable','subcategory'), ('accounts_receivable','subcategory'),
+      ('accounts_payable_view','subcategory'), ('accounts_receivable_view','subcategory'),
       ('clients','business_unit_id'), ('clients','status'), ('clients','obra_name'), ('clients','start_date'),
       ('clients','end_date'), ('clients','cash_number'),
       ('client_cash_entries','party_id'), ('client_cash_entries','supplier'), ('client_cash_entries','subcategory'),
@@ -348,6 +350,7 @@ begin
     -- cadastro de B
     $q$insert into public.accounts_payable (description, amount, due_date, party_id) values ('x', 1, '2099-01-01', '53000000-0000-0000-0000-0000000000b1')$q$,
     $q$insert into public.accounts_receivable (description, amount, due_date, party_id) values ('x', 1, '2099-01-01', '53000000-0000-0000-0000-0000000000b1')$q$,
+    $q$insert into public.cash_transactions (description, type, amount, party_id) values ('x', 'saida', 1, '53000000-0000-0000-0000-0000000000b1')$q$,
     $q$insert into public.client_cash_entries (client_id, category, type, amount, party_id) values ('55000000-0000-0000-0000-0000000000a2', 'MATERIAL', 'saida', 1, '53000000-0000-0000-0000-0000000000b1')$q$,
     $q$insert into public.budget_items (client_id, description, unit_price, status, party_id) values ('55000000-0000-0000-0000-0000000000a2', 'x', 1, 'orcado', '53000000-0000-0000-0000-0000000000b1')$q$,
     -- conta bancária de B
@@ -490,6 +493,29 @@ begin
   insert into public.accounts_receivable (description, amount, due_date, party_id)
     values ('R party', 10, '2099-01-01', '53000000-0000-0000-0000-0000000000a1') returning id into v_id;
   assert (select customer from public.accounts_receivable where id = v_id) = 'SILFERRO', 'receivable: customer do cadastro';
+  -- avulsos (cash_transactions): party_id -> supplier; subcategory nas três tabelas
+  insert into public.cash_transactions (description, type, amount, party_id, subcategory)
+    values ('T party', 'saida', 10, '53000000-0000-0000-0000-0000000000a1', 'FERRO') returning id into v_id;
+  assert (select supplier from public.cash_transactions where id = v_id) = 'SILFERRO', 'avulso: supplier do cadastro';
+  assert (select subcategory from public.cash_transactions where id = v_id) = 'FERRO', 'avulso: subcategory';
+  insert into public.cash_transactions (description, type, amount, party_id, supplier)
+    values ('T party texto', 'saida', 10, '53000000-0000-0000-0000-0000000000a1', 'Outro nome') returning id into v_id;
+  assert (select supplier from public.cash_transactions where id = v_id) = 'Outro nome', 'avulso: texto informado é mantido';
+  update public.cash_transactions set supplier = null, party_id = '53000000-0000-0000-0000-0000000000a2' where id = v_id;
+  assert (select supplier from public.cash_transactions where id = v_id) = 'JOÃO PEDREIRO', 'avulso: party no update';
+  insert into public.cash_transactions (description, type, amount, supplier) values ('T texto', 'entrada', 10, 'Livre')
+    returning id into v_id;
+  assert (select supplier from public.cash_transactions where id = v_id) = 'Livre' and
+         (select party_id from public.cash_transactions where id = v_id) is null, 'avulso: só texto livre';
+  delete from public.cash_transactions where description in ('T party', 'T party texto', 'T texto');
+  insert into public.accounts_payable (description, amount, due_date, subcategory)
+    values ('P sub', 10, '2099-01-01', 'MÃO DE OBRA') returning id into v_id;
+  assert (select subcategory from public.accounts_payable_view where id = v_id) = 'MÃO DE OBRA', 'payable_view: subcategory';
+  insert into public.accounts_receivable (description, amount, due_date, subcategory)
+    values ('R sub', 10, '2099-01-01', 'CAIXA') returning id into v_id;
+  assert (select subcategory from public.accounts_receivable_view where id = v_id) = 'CAIXA', 'receivable_view: subcategory';
+  delete from public.accounts_payable where description = 'P sub';
+  delete from public.accounts_receivable where description = 'R sub';
   insert into public.client_cash_entries (client_id, entry_date, category, type, amount, party_id)
     values ('55000000-0000-0000-0000-0000000000a2', '2025-12-01', 'MATERIAL', 'saida', 10, '53000000-0000-0000-0000-0000000000a1')
     returning id into v_id;

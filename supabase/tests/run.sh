@@ -27,7 +27,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${RUN[@]}" "$PG_BIN/initdb" -D "$DATA" -U postgres -A trust --no-sync >/dev/null
+"${RUN[@]}" "$PG_BIN/initdb" -D "$DATA" -U postgres -A trust --no-sync -E UTF8 --locale=C.UTF-8 >/dev/null
 "${RUN[@]}" "$PG_BIN/pg_ctl" -D "$DATA" -l "$LOG" -w \
   -o "-p $PORT -k $WORK -c listen_addresses='' -c fsync=off" start >/dev/null
 

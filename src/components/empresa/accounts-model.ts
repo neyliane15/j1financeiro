@@ -168,7 +168,7 @@ export const DEFAULT_SUBCATEGORIES = [
 
 
 /**
- * accounts_payable/accounts_receivable/cash_transactions ainda NÃO têm a coluna `subcategory`
- * no 0005_v2.sql. Quando o banco ganhar a coluna, basta mudar para true (campo + envio no payload).
+ * accounts_payable/accounts_receivable/cash_transactions têm a coluna `subcategory` (0005_v2.sql):
+ * campo no formulário + envio no payload.
  */
-export const SUBCATEGORY_ON_ACCOUNTS = false
+export const SUBCATEGORY_ON_ACCOUNTS = true

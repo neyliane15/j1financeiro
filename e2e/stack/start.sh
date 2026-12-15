@@ -49,7 +49,7 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 echo "==> PostgreSQL em :$PG_PORT ($STATE)"
-"${RUN[@]}" "$PG_BIN/initdb" -D "$DATA" -U postgres -A trust --no-sync >/dev/null
+"${RUN[@]}" "$PG_BIN/initdb" -D "$DATA" -U postgres -A trust --no-sync -E UTF8 --locale=C.UTF-8 >/dev/null
 "${RUN[@]}" "$PG_BIN/pg_ctl" -D "$DATA" -l "$DATA/pg.log" -w \
   -o "-p $PG_PORT -k $DATA -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
   start >/dev/null

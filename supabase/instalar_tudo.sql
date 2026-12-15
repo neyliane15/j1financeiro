@@ -1353,18 +1353,23 @@ alter table public.accounts_payable
   add column if not exists cost_center_id   uuid references public.cost_centers (id) on delete set null,
   add column if not exists client_id        uuid references public.clients (id) on delete set null,
   add column if not exists party_id         uuid references public.parties (id) on delete set null,
-  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null;
+  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null,
+  add column if not exists subcategory      text;
 
 alter table public.accounts_receivable
   add column if not exists business_unit_id uuid references public.business_units (id) on delete set null,
   add column if not exists cost_center_id   uuid references public.cost_centers (id) on delete set null,
   add column if not exists party_id         uuid references public.parties (id) on delete set null,
-  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null;
+  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null,
+  add column if not exists subcategory      text;
 
 alter table public.cash_transactions
   add column if not exists business_unit_id uuid references public.business_units (id) on delete set null,
   add column if not exists cost_center_id   uuid references public.cost_centers (id) on delete set null,
-  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null;
+  add column if not exists bank_account_id  uuid references public.bank_accounts (id) on delete set null,
+  add column if not exists party_id         uuid references public.parties (id) on delete set null,
+  add column if not exists supplier         text,
+  add column if not exists subcategory      text;
 
 alter table public.clients
   add column if not exists status text not null default 'ativo'
@@ -1419,6 +1424,7 @@ create index if not exists accounts_receivable_bank_idx   on public.accounts_rec
 create index if not exists cash_transactions_bu_idx       on public.cash_transactions (company_id, business_unit_id);
 create index if not exists cash_transactions_cc_idx       on public.cash_transactions (cost_center_id);
 create index if not exists cash_transactions_bank_idx     on public.cash_transactions (bank_account_id);
+create index if not exists cash_transactions_party_idx    on public.cash_transactions (party_id);
 create index if not exists clients_status_idx             on public.clients (company_id, status);
 create index if not exists clients_bu_idx                 on public.clients (business_unit_id);
 create index if not exists client_cash_party_idx          on public.client_cash_entries (party_id);
@@ -1469,7 +1475,7 @@ begin
   for r in select * from (values
     ('accounts_payable',     'business_unit_id, business_units, cost_center_id, cost_centers, client_id, clients, party_id, parties, bank_account_id, bank_accounts'),
     ('accounts_receivable',  'business_unit_id, business_units, cost_center_id, cost_centers, party_id, parties, bank_account_id, bank_accounts'),
-    ('cash_transactions',    'business_unit_id, business_units, cost_center_id, cost_centers, bank_account_id, bank_accounts'),
+    ('cash_transactions',    'business_unit_id, business_units, cost_center_id, cost_centers, bank_account_id, bank_accounts, party_id, parties'),
     ('clients',              'business_unit_id, business_units'),
     ('client_cash_entries',  'party_id, parties'),
     ('budget_items',         'party_id, parties'),
@@ -1549,6 +1555,10 @@ drop trigger if exists accounts_receivable_party_text on public.accounts_receiva
 create trigger accounts_receivable_party_text
   before insert or update of party_id, customer on public.accounts_receivable
   for each row execute function public.party_fill_text('customer');
+drop trigger if exists cash_transactions_party_text on public.cash_transactions;
+create trigger cash_transactions_party_text
+  before insert or update of party_id, supplier on public.cash_transactions
+  for each row execute function public.party_fill_text('supplier');
 drop trigger if exists client_cash_party_text on public.client_cash_entries;
 create trigger client_cash_party_text
   before insert or update of party_id, supplier on public.client_cash_entries
@@ -2510,9 +2520,11 @@ as $$
      where r.received_date is not null
        and (r.bank_account_id is null or r.bank_account_id = p_bank_account_id)
     union all
-    select 'cash_transaction', t.id, t.company_id, t.transaction_date, t.description, null,
+    select 'cash_transaction', t.id, t.company_id, t.transaction_date, t.description,
+           coalesce(pt.name, t.supplier),
            case when t.type = 'entrada' then t.amount else -t.amount end, t.bank_account_id
       from public.cash_transactions t
+      left join public.parties pt on pt.id = t.party_id
      where t.bank_account_id is null or t.bank_account_id = p_bank_account_id
     union all
     select 'transfer', t.id, t.company_id, t.transfer_date, coalesce(t.description, 'Transferência'),

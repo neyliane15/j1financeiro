@@ -384,7 +384,12 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
             {rows.map((r) => (
               <TR key={r.id}>
                 <TD className="whitespace-nowrap tabular-nums">{formatDate(r.transaction_date)}</TD>
-                <TD className="min-w-[180px] font-medium">{r.description}</TD>
+                <TD className="min-w-[180px]">
+                  <p className="font-medium">{r.description}</p>
+                  {(r.supplier || r.subcategory) && (
+                    <p className="text-xs text-muted">{[r.supplier, r.subcategory].filter(Boolean).join(' · ')}</p>
+                  )}
+                </TD>
                 <TD className="whitespace-nowrap">{r.categories?.name ?? <span className="text-muted">Sem categoria</span>}</TD>
                 {showUnit && (
                   <TD>
