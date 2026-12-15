@@ -46,7 +46,7 @@ export const STATUS_LABEL: Partial<Record<BadgeVariant, string>> = {
   pendente: 'Pendente',
   vencido: 'Vencido',
   comprado: 'Comprado',
-  orcado: 'Orçado',
+  orcado: 'Pendente',
   cancelado: 'Cancelado',
 }
 

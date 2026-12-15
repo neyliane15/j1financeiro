@@ -29,7 +29,7 @@ export const DEFAULT_SUBCATEGORIES = [
   'SUPERVISÃO DE OBRA',
 ]
 
-export const PAYMENT_METHODS = ['PIX', 'Boleto', 'Transferência', 'Dinheiro', 'Cartão', 'Cheque']
+export const PAYMENT_METHODS = ['PIX', 'Boleto', 'Transferência', 'Débito em conta', 'Dinheiro', 'Cartão', 'Cheque']
 
 export type PlanilhaField =
   | 'data'

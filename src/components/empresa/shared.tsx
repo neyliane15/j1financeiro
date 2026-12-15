@@ -65,6 +65,7 @@ export const PAYMENT_METHODS = [
   'Pix',
   'Boleto',
   'Transferência',
+  'Débito em conta',
   'Cartão de crédito',
   'Cartão de débito',
   'Dinheiro',

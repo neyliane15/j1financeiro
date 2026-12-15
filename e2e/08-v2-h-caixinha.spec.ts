@@ -125,7 +125,7 @@ test.describe('importar / exportar / orçamento', () => {
     await b.getByLabel('Quantidade').fill('10')
     await b.getByLabel('Valor unitário').fill('52,40')
     await b.getByRole('button', { name: 'Adicionar item' }).click()
-    await expect(toast(page, 'Item registrado e abatido no caixa do cliente.')).toBeVisible()
+    await expect(toast(page, 'Item registrado e abatido no caixa da obra.')).toBeVisible()
     await page.goto(`/cliente/${clientId}/caixa`)
     await expect(table(page).locator('tbody tr')).toHaveCount(6)
     const last = table(page).locator('tbody tr').nth(5)

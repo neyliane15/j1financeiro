@@ -195,7 +195,7 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
           <EmptyState
             icon={<Users size={22} />}
             title={`Nenhum ${newLabel.replace(/^Novo /, '').toLowerCase()} cadastrado`}
-            description="Os cadastros aparecem como sugestão nas contas a pagar, no caixa do cliente e no orçamento."
+            description="Os cadastros aparecem como sugestão nas contas a pagar, no caixa da obra e no orçamento."
             action={
               <Button icon={<Plus size={16} />} onClick={openNew}>
                 {newLabel}

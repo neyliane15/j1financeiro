@@ -34,6 +34,9 @@ import { useBudgetItems, useInvalidateCliente } from '@/components/cliente/queri
 import { useClientRoute } from '@/components/cliente/useClientRoute'
 import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
 import { matchesSearch, pct } from '@/components/cliente/utils'
+import { PaymentCell } from '@/components/cliente/PaymentCell'
+import { useBankAccounts } from '@/components/empresa/lookups'
+import { bankLabel } from '@/lib/payment'
 import { formatBRL, formatDate, formatPercent } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus } from '@/lib/types'
@@ -64,22 +67,31 @@ export default function Orcamento() {
 
   const items = useMemo(() => budget.data ?? [], [budget.data])
 
+  const banks = useBankAccounts()
+
   const kpis = useMemo(() => {
-    let orcado = 0
     let comprado = 0
-    let aComprar = 0
+    let qtdComprados = 0
+    let pendente = 0
+    let qtdPendentes = 0
     for (const i of items) {
-      if (i.status !== 'cancelado') orcado += i.total
-      if (i.status === 'comprado') comprado += i.total
-      if (i.status === 'orcado') aComprar += i.total
+      if (i.status === 'comprado') {
+        comprado += i.total
+        qtdComprados += 1
+      }
+      // legado: itens do antigo status "Orçado" (não abatem o caixa)
+      if (i.status === 'orcado') {
+        pendente += i.total
+        qtdPendentes += 1
+      }
     }
-    return { orcado, comprado, aComprar }
+    return { comprado, qtdComprados, pendente, qtdPendentes }
   }, [items])
 
   const byCategory = useMemo(() => {
     const map = new Map<string, { total: number; comprado: number }>()
     for (const i of items) {
-      if (i.status === 'cancelado') continue
+      if (i.status !== 'comprado') continue
       const cur = map.get(i.category) ?? { total: 0, comprado: 0 }
       cur.total += i.total
       if (i.status === 'comprado') cur.comprado += i.total
@@ -122,7 +134,7 @@ export default function Orcamento() {
     [items, status, search],
   )
   const filteredTotal = useMemo(
-    () => filtered.reduce((s, i) => (i.status === 'cancelado' ? s : s + i.total), 0),
+    () => filtered.reduce((s, i) => (i.status === 'comprado' ? s + i.total : s), 0),
     [filtered],
   )
 
@@ -136,7 +148,8 @@ export default function Orcamento() {
   if (!client) return <ClientNotFound title="Orçamento" />
 
   const readOnly = isReadOnlyClient(client)
-  const consumed = pct(kpis.comprado, kpis.orcado)
+  const entradas = client.total_entradas
+  const consumed = pct(kpis.comprado, entradas)
   const saldo = client.saldo
 
   function openNew() {
@@ -154,7 +167,7 @@ export default function Orcamento() {
       const { error } = await supabase.from('budget_items').update({ status: 'comprado' }).eq('id', item.id)
       if (error) throw error
       await invalidate()
-      toast.success(`"${item.description}" marcado como comprado e abatido no caixa.`)
+      toast.success(`"${item.description}" marcado como comprado e abatido no caixa da obra.`)
     } catch (err) {
       toast.error(getErrorMessage(err))
     } finally {
@@ -187,7 +200,7 @@ export default function Orcamento() {
           </Link>
         }
         title="Orçamento"
-        subtitle={client.address || 'Itens orçados e comprados da obra'}
+        subtitle={client.address || 'Itens comprados para a obra'}
         actions={
           <>
             <ClientSelector clients={clients.data ?? []} currentId={id} section="orcamento" />
@@ -212,44 +225,44 @@ export default function Orcamento() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           variant="accent"
-          title="Total orçado"
-          value={kpis.orcado}
-          icon={<ClipboardList size={17} />}
-          loading={budget.isLoading}
-          hint="Exceto itens cancelados"
-        />
-        <KpiCard
           title="Total comprado"
           value={kpis.comprado}
           icon={<ShoppingCart size={17} />}
           loading={budget.isLoading}
-          hint="Abatido no caixa do cliente"
+          hint="Abatido no caixa da obra"
         />
-        <KpiCard title="A comprar" value={kpis.aComprar} loading={budget.isLoading} hint="Itens com status Orçado" />
         <KpiCard
-          title="Saldo do caixa após compras"
+          title="Entradas no caixa"
+          value={entradas}
+          icon={<Wallet size={17} />}
+          loading={budget.isLoading}
+          hint="Créditos recebidos do cliente"
+        />
+        <KpiCard
+          title="Itens comprados"
+          value={kpis.qtdComprados}
+          format={(n) => String(n)}
+          icon={<ClipboardList size={17} />}
+          loading={budget.isLoading}
+          hint={
+            kpis.qtdPendentes > 0
+              ? `${kpis.qtdPendentes} pendente(s) — ${formatBRL(kpis.pendente)} ainda não abatidos`
+              : `${items.length} item(ns) no total`
+          }
+        />
+        <KpiCard
+          title="Saldo do caixa"
           value={saldo}
           tone={saldo < 0 ? 'negative' : 'positive'}
           icon={<Wallet size={17} />}
           loading={budget.isLoading}
-          hint={
-            kpis.aComprar > 0 ? (
-              <>
-                Após comprar o restante:{' '}
-                <span className={cn('font-medium', saldo - kpis.aComprar < 0 ? 'text-negative' : 'text-fg')}>
-                  {formatBRL(saldo - kpis.aComprar)}
-                </span>
-              </>
-            ) : (
-              'Saldo atual do caixa'
-            )
-          }
+          hint="Saldo atual do caixa da obra"
         />
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
         <Card className="flex flex-col">
-          <CardHeader title="% do orçamento comprado" />
+          <CardHeader title="% do caixa usado em compras" />
           <div className="flex flex-1 flex-col items-center justify-center">
             <Gauge
               value={Math.min(consumed, 100)}
@@ -257,35 +270,35 @@ export default function Orcamento() {
               suffix="%"
               color={consumed > 100 ? '#FF5A4E' : '#3DDC84'}
               caption={
-                kpis.orcado > 0
-                  ? `${formatBRL(kpis.comprado)} de ${formatBRL(kpis.orcado)} comprados`
-                  : 'Nenhum item orçado ainda'
+                entradas > 0
+                  ? `${formatBRL(kpis.comprado)} de ${formatBRL(entradas)} de entradas`
+                  : 'Nenhuma entrada no caixa ainda'
               }
             />
           </div>
         </Card>
 
         <Card>
-          <CardHeader title="Orçamento por categoria" subtitle="Participação de cada categoria no total orçado" />
+          <CardHeader title="Compras por categoria" subtitle="Participação de cada categoria no total comprado" />
           {budget.isLoading ? (
             <div className="h-[230px] animate-pulse rounded-sub bg-white/5" />
           ) : byCategory.length === 0 ? (
-            <EmptyState title="Sem itens no orçamento" description="Adicione itens para ver a distribuição." />
+            <EmptyState title="Sem compras" description="Adicione itens comprados para ver a distribuição." />
           ) : (
             <div className="overflow-x-auto">
               <ul
                 className="flex gap-3"
                 style={{ minWidth: byCategory.length * 96 }}
-                aria-label="Orçamento por categoria"
+                aria-label="Compras por categoria"
               >
                 {byCategory.map((c, idx) => {
-                  const share = pct(c.total, kpis.orcado)
+                  const share = pct(c.total, kpis.comprado)
                   const style = BAR_STYLES[idx % BAR_STYLES.length]
                   return (
                     <li key={c.category} className="flex min-w-0 flex-1 flex-col items-center gap-2">
                       <div
                         className="relative h-[190px] w-full overflow-hidden rounded-[14px] bg-hatch"
-                        title={`${c.category}: ${formatBRL(c.total)} orçado, ${formatBRL(c.comprado)} comprado`}
+                        title={`${c.category}: ${formatBRL(c.total)} comprado`}
                       >
                         <div
                           className={cn(
@@ -324,7 +337,9 @@ export default function Orcamento() {
               options={[
                 { value: 'todos', label: 'Todos' },
                 { value: 'comprado', label: 'Comprado' },
-                { value: 'orcado', label: 'Orçado' },
+                ...(kpis.qtdPendentes > 0 || status === 'orcado'
+                  ? [{ value: 'orcado' as const, label: 'Pendente' }]
+                  : []),
                 { value: 'cancelado', label: 'Cancelado' },
               ]}
             />
@@ -350,7 +365,7 @@ export default function Orcamento() {
             description={
               readOnly
                 ? 'Esta obra não tem itens de orçamento.'
-                : 'Adicione materiais, serviços e mão de obra. Itens marcados como comprados abatem no caixa do cliente.'
+                : 'Adicione materiais, serviços e mão de obra comprados. Cada item abate no caixa da obra.'
             }
             action={
               readOnly ? undefined : (
@@ -410,7 +425,12 @@ export default function Orcamento() {
                         <span className="text-muted">—</span>
                       )}
                     </TD>
-                    <TD className="whitespace-nowrap">{i.payment_method || <span className="text-muted">—</span>}</TD>
+                    <TD className="whitespace-nowrap">
+                      <PaymentCell
+                        method={i.payment_method}
+                        bank={i.bank_account_id ? bankLabel(banks.byId.get(i.bank_account_id)) || null : null}
+                      />
+                    </TD>
                     <TD numeric>{fmtQty(i.quantity)}</TD>
                     <TD numeric>{formatBRL(i.unit_price)}</TD>
                     <TD numeric className={cn('font-semibold', i.status === 'cancelado' && 'line-through')}>
@@ -466,7 +486,7 @@ export default function Orcamento() {
               <TFoot>
                 <tr>
                   <TD colSpan={8} className="text-muted">
-                    Total {status === 'todos' && !search ? '' : '(filtrado) '}— exceto cancelados
+                    Total comprado {status === 'todos' && !search ? '' : '(filtrado) '}— abatido no caixa da obra
                   </TD>
                   <TD numeric>{formatBRL(filteredTotal)}</TD>
                   <TD colSpan={2} />
@@ -502,7 +522,7 @@ export default function Orcamento() {
               </p>
               {deleting.status === 'comprado' && (
                 <p className="rounded-sub border border-brand/30 bg-brand-soft px-3 py-2 text-fg">
-                  A saída correspondente no caixa do cliente também será removida.
+                  A saída correspondente no caixa da obra também será removida.
                 </p>
               )}
             </div>

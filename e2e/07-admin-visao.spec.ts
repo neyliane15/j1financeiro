@@ -38,7 +38,7 @@ const PAGES: [string, string][] = [
   ['/empresa/dre', 'DRE'],
   ['/empresa/fluxo-caixa', 'Fluxo de Caixa'],
   ['/cliente', 'Clientes'],
-  [`/cliente/${CLIENTE_DEMO}/caixa`, 'Caixa do Cliente'],
+  [`/cliente/${CLIENTE_DEMO}/caixa`, 'Caixa da Obra'],
 ]
 
 test.describe.configure({ mode: 'serial' })
@@ -102,10 +102,10 @@ test('admin vê os mesmos valores que o usuário da empresa (Visão geral, Conta
   await logout(page)
 
   await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD, /\/admin\/empresas$/)
-  // admin agora também tem as abas Empresa e Cliente
+  // admin agora também tem as abas Empresa e Caixa da Obra
   const tabs = page.getByRole('navigation', { name: 'Seções' })
   await expect(tabs.getByRole('link', { name: 'Empresa' })).toBeVisible()
-  await expect(tabs.getByRole('link', { name: 'Cliente' })).toBeVisible()
+  await expect(tabs.getByRole('link', { name: 'Caixa da Obra', exact: true })).toBeVisible()
   await expect(tabs.getByRole('link', { name: 'Admin' })).toBeVisible()
   await selectCompany(page, DEMO_NAME)
 

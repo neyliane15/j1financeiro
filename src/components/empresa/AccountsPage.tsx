@@ -34,6 +34,7 @@ import { ALL_START, presetPeriod, toMonthKey, usePeriod } from '@/hooks/usePerio
 import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
 import { formUnitDefault, unitEq, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import type { Client } from '@/lib/types'
+import { bankLabel, isBankDebit } from '@/lib/payment'
 import { BusinessUnitSwitcher } from './BusinessUnitSwitcher'
 import {
   BankAccountSelect,
@@ -42,6 +43,7 @@ import {
   PartyCombobox,
   SubcategoryInput,
   UnitName,
+  useBankAccounts,
   useCostCenters,
   useParties,
 } from './lookups'
@@ -131,6 +133,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data])
   const costCenters = useCostCenters()
   const parties = useParties()
+  const banks = useBankAccounts()
 
   const rows = useMemo(() => (list.data ?? []).map((r) => normalizeAccount(kind, r)), [list.data, kind])
   const partyLabel = useCallback(
@@ -399,12 +402,25 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                       </TD>
                       <TD className="min-w-[160px]">
                         <p className="font-medium text-fg">{r.description}</p>
-                        {settled && r.settled_date && (
-                          <p className="text-xs text-muted">
-                            {cfg.settledLabel} em {formatDate(r.settled_date)}
-                            {r.payment_method ? ` · ${r.payment_method}` : ''}
-                          </p>
-                        )}
+                        {(() => {
+                          const bank = r.bank_account_id ? bankLabel(banks.byId.get(r.bank_account_id)) : ''
+                          const pay = [r.payment_method, bank].filter(Boolean).join(' · ')
+                          if (settled && r.settled_date)
+                            return (
+                              <p className="text-xs text-muted">
+                                {cfg.settledLabel} em {formatDate(r.settled_date)}
+                                {pay ? ` · ${pay}` : ''}
+                              </p>
+                            )
+                          return pay ? (
+                            <p
+                              className={cn('text-xs', isBankDebit(r.payment_method) ? 'text-brand' : 'text-muted')}
+                              data-testid="pgto-info"
+                            >
+                              {pay}
+                            </p>
+                          ) : null
+                        })()}
                       </TD>
                       <TD className="min-w-[120px]">
                         {partyLabel(r) ? (
@@ -713,6 +729,7 @@ export function AccountFormModal({
     if (!DATE_RE.test(form.competence_date)) e.competence_date = 'Informe a data de competência.'
     if (!DATE_RE.test(form.due_date)) e.due_date = 'Informe a data de vencimento.'
     if (unitRequired && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade.'
+    if (isBankDebit(form.payment_method) && !form.bank_account_id) e.bank_account_id = 'Selecione o banco debitado.'
     return e
   }
 
@@ -812,7 +829,7 @@ export function AccountFormModal({
         )}
         <CostCenterSelect
           value={form.cost_center_id}
-          hint={kind === 'pagar' ? 'Obras: custo da empresa alocado na obra (não abate o caixa do cliente).' : undefined}
+          hint={kind === 'pagar' ? 'Obras: custo da empresa alocado na obra (não abate o caixa da obra).' : undefined}
           onChange={(id, cc) => {
             set('cost_center_id', id)
             if (cc?.business_unit_id && !form.business_unit_id) set('business_unit_id', cc.business_unit_id)
@@ -874,7 +891,14 @@ export function AccountFormModal({
             <option value={form.payment_method}>{form.payment_method}</option>
           )}
         </Select>
-        <BankAccountSelect value={form.bank_account_id} onChange={(id) => set('bank_account_id', id)} />
+        <BankAccountSelect
+          label={isBankDebit(form.payment_method) ? (kind === 'pagar' ? 'Banco debitado' : 'Banco creditado') : 'Conta bancária'}
+          required={isBankDebit(form.payment_method)}
+          error={errors.bank_account_id}
+          hint={isBankDebit(form.payment_method) ? 'Cadastre novas contas em Cadastros → Bancos.' : undefined}
+          value={form.bank_account_id}
+          onChange={(id) => set('bank_account_id', id)}
+        />
         <Textarea
           label="Observações"
           containerClassName="sm:col-span-2"
@@ -909,7 +933,7 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
   const [amount, setAmount] = useState<number | null>(row.amount)
   const [method, setMethod] = useState(row.payment_method ?? '')
   const [bankAccountId, setBankAccountId] = useState(row.bank_account_id ?? '')
-  const [errors, setErrors] = useState<{ date?: string; amount?: string }>({})
+  const [errors, setErrors] = useState<{ date?: string; amount?: string; bank?: string }>({})
 
   const mut = useInvalidatingMutation(async () => {
     return unwrap(
@@ -932,6 +956,7 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
     if (!DATE_RE.test(date)) e.date = 'Informe a data.'
     else if (date > todayISO()) e.date = 'A data não pode ser futura.'
     if (amount === null || !(amount > 0)) e.amount = 'O valor deve ser maior que zero.'
+    if (isBankDebit(method) && !bankAccountId) e.bank = 'Selecione o banco debitado.'
     setErrors(e)
     if (Object.keys(e).length) return
     try {
@@ -1011,8 +1036,13 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
         />
         <BankAccountSelect
           label={kind === 'pagar' ? 'Conta de saída' : 'Conta de entrada'}
+          required={isBankDebit(method)}
+          error={errors.bank}
           value={bankAccountId}
-          onChange={setBankAccountId}
+          onChange={(id) => {
+            setBankAccountId(id)
+            setErrors((x) => ({ ...x, bank: undefined }))
+          }}
         />
       </form>
     </Modal>

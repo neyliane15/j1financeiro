@@ -53,7 +53,7 @@ vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` �
 > [Atualizando para a Versão 2](#atualizando-para-a-versão-2).
 
 **Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
-cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 5 migrations juntas,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 6 migrations juntas,
 já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 
 **Opção A2 — pelo painel, arquivo por arquivo:**
@@ -61,7 +61,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
    **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
    "Success. No rows returned".
-3. Repita (nova query) para `0002`, `0003`, `0004` e `0005`, nessa ordem.
+3. Repita (nova query) para `0002`, `0003`, `0004`, `0005` e `0006`, nessa ordem.
 4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
    respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
    esperado — cada arquivo só roda uma vez).
@@ -70,7 +70,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 ```bash
 npx supabase login
 npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
-npx supabase db push                              # aplica 0001..0005 em ordem
+npx supabase db push                              # aplica 0001..0006 em ordem
 ```
 
 Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
@@ -179,6 +179,17 @@ Em **Authentication**:
 | "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
 | Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
 | Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Atualização "Débito em conta" (dez/2026)
+
+Forma de pagamento **Débito em conta**: ao escolhê-la, o sistema pede o **banco** (cadastrado em Cadastros → Bancos)
+e mostra o banco nas listas de Contas a Pagar/Receber, na **Caixa da Obra** e no **Orçamento**. Nesta mesma versão o
+status "Orçado" saiu do orçamento (todo item lançado é uma compra e abate no caixa) e o menu "Cliente" passou a se
+chamar **Caixa da Obra**.
+
+Quem já tem a Versão 2 roda **uma vez** [`supabase/atualizar_debito_em_conta.sql`](supabase/atualizar_debito_em_conta.sql)
+no SQL Editor (cole tudo → Run). É aditivo e pode ser rodado de novo. A conta bancária da caixa da obra é informativa:
+não entra no saldo dos bancos nem na conciliação.
 
 ## Atualizando para a Versão 2
 

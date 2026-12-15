@@ -44,10 +44,16 @@ import { clientStatus } from '@/components/cliente/status'
 import type { PlanilhaExportHeader } from '@/components/cliente/planilha'
 import { useClientRoute } from '@/components/cliente/useClientRoute'
 import { matchesSearch, slugify } from '@/components/cliente/utils'
+import { PaymentCell, paymentText } from '@/components/cliente/PaymentCell'
+import { bankLabel } from '@/lib/payment'
 import { matchPreset, periodBounds, presetPeriod, type Period } from '@/hooks/usePeriod'
 import { formatBRL, formatDate, todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import { CLIENT_STATUS_LABEL, type CashType, type ClientCashView } from '@/lib/types'
+
+/** Conta bancária do lançamento (colunas da migration 0006 na client_cash_view). */
+const cashBank = (r: ClientCashView) =>
+  r.bank_account_name ? bankLabel({ name: r.bank_account_name, bank_name: r.bank_name }) : null
 
 type TypeFilter = 'todos' | CashType
 type Tab = 'lancamentos' | 'custos'
@@ -94,7 +100,7 @@ export default function CaixaCliente() {
         (r) =>
           (type === 'todos' || r.type === type) &&
           (!category || r.category === category) &&
-          matchesSearch(search, r.category, r.subcategory, r.description, r.supplier, r.payment_method, r.notes),
+          matchesSearch(search, r.category, r.subcategory, r.description, r.supplier, r.payment_method, r.notes, r.bank_account_name, r.bank_name),
       ),
     [periodRows, type, category, search],
   )
@@ -154,7 +160,7 @@ export default function CaixaCliente() {
         <QueryError error={clients.error} onRetry={() => void clients.refetch()} />
       </Card>
     )
-  if (!client) return <ClientNotFound title="Caixa do Cliente" />
+  if (!client) return <ClientNotFound title="Caixa da Obra" />
 
   const readOnly = isReadOnlyClient(client)
 
@@ -175,7 +181,7 @@ export default function CaixaCliente() {
       category: r.category,
       subcategory: r.subcategory,
       description: r.description,
-      payment_method: r.payment_method,
+      payment_method: paymentText(r.payment_method, cashBank(r)),
       entrada: r.entrada,
       saida: r.saida,
       caixa: r.caixa,
@@ -229,7 +235,7 @@ export default function CaixaCliente() {
             <ArrowLeft size={14} /> Clientes
           </Link>
         }
-        title="Caixa do Cliente"
+        title="Caixa da Obra"
         subtitle={client.address || 'Entradas e saídas da obra'}
         actions={
           <>
@@ -554,7 +560,9 @@ export default function CaixaCliente() {
                         </div>
                         {r.notes && <span className="mt-0.5 block text-xs text-muted">{r.notes}</span>}
                       </TD>
-                      <TD className="whitespace-nowrap">{r.payment_method || <span className="text-muted">—</span>}</TD>
+                      <TD className="whitespace-nowrap">
+                        <PaymentCell method={r.payment_method} bank={cashBank(r)} />
+                      </TD>
                       <TD numeric tone={r.entrada ? 'positive' : 'muted'} title={r.entrada ? signed(r.valor) : undefined}>
                         {r.entrada ? formatBRL(r.entrada) : '—'}
                       </TD>

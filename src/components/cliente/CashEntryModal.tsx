@@ -11,6 +11,8 @@ import { unwrap } from '@/hooks/useSupabaseQuery'
 import { todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { CashType, ClientCashView, ClientView } from '@/lib/types'
+import { BankAccountSelect } from '@/components/empresa/lookups'
+import { isBankDebit } from '@/lib/payment'
 import { useInvalidateCliente } from './queries'
 import { SegmentedControl } from './SegmentedControl'
 import { DEFAULT_CASH_CATEGORIES_V2, DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
@@ -52,6 +54,7 @@ interface FormState {
   amount: number | null
   party: PartyValue
   payment_method: string
+  bank_account_id: string
   notes: string
 }
 
@@ -64,6 +67,7 @@ const blankForm = (): FormState => ({
   amount: null,
   party: { partyId: null, name: '' },
   payment_method: '',
+  bank_account_id: '',
   notes: '',
 })
 
@@ -92,6 +96,7 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
             amount: Number(entry.amount),
             party: { partyId: entry.party_id ?? null, name: entry.supplier ?? '' },
             payment_method: entry.payment_method ?? '',
+            bank_account_id: entry.bank_account_id ?? '',
             notes: entry.notes ?? '',
           }
         : blankForm(),
@@ -106,6 +111,7 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
   const suggestions = mergeSuggestions(DEFAULT_CASH_CATEGORIES, categories)
   const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
   const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
+  const bankDebit = isBankDebit(form.payment_method)
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
@@ -113,6 +119,7 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.entry_date)) e.entry_date = 'Informe a data.'
     if (!form.category.trim()) e.category = 'Informe a categoria.'
     if (!form.amount || form.amount <= 0) e.amount = 'Informe um valor maior que zero.'
+    if (bankDebit && !form.bank_account_id) e.bank_account_id = 'Selecione a conta bancária.'
     setErrors(e)
     if (Object.keys(e).length) return
 
@@ -127,6 +134,8 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
       supplier: form.party.name.trim() || null,
       party_id: form.party.partyId,
       payment_method: form.payment_method || null,
+      // conta só é enviada quando usada (compatível com bancos sem a migration 0006)
+      ...(bankDebit || entry?.bank_account_id ? { bank_account_id: bankDebit ? form.bank_account_id : null } : {}),
       notes: form.notes.trim() || null,
     }
     try {
@@ -253,6 +262,17 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
           placeholder="—"
           options={payOptions.map((p) => ({ value: p, label: p }))}
         />
+        {bankDebit && (
+          <BankAccountSelect
+            label={form.type === 'entrada' ? 'Banco creditado' : 'Banco debitado'}
+            required
+            className="sm:col-span-2"
+            value={form.bank_account_id}
+            error={errors.bank_account_id}
+            hint="Cadastre novas contas em Cadastros → Bancos."
+            onChange={(id) => set('bank_account_id', id)}
+          />
+        )}
         <Textarea
           label="Observação"
           containerClassName="sm:col-span-2"

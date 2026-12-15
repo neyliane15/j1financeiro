@@ -14,7 +14,7 @@ const EMPRESA_PAGES: [string, string, string][] = [
   ['06-dre', '/empresa/dre', 'DRE'],
   ['07-dre-x-caixa', '/empresa/comparativo', 'DRE x Fluxo de Caixa'],
   ['08-clientes', '/cliente', 'Clientes'],
-  ['09-caixa-do-cliente', `/cliente/${CLIENTE}/caixa`, 'Caixa do Cliente'],
+  ['09-caixa-do-cliente', `/cliente/${CLIENTE}/caixa`, 'Caixa da Obra'],
   ['10-orcamento', `/cliente/${CLIENTE}/orcamento`, 'Orçamento'],
 ]
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots')

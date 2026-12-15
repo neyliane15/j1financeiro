@@ -14,6 +14,8 @@ import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus, ClientView } from '@/lib/types'
 import { DEFAULT_CASH_CATEGORIES, mergeSuggestions } from './CashEntryModal'
 import { DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
+import { BankAccountSelect } from '@/components/empresa/lookups'
+import { isBankDebit } from '@/lib/payment'
 import { useInvalidateCliente } from './queries'
 import { SegmentedControl } from './SegmentedControl'
 import { round2 } from './utils'
@@ -37,6 +39,7 @@ interface FormState {
   subcategory: string
   party: PartyValue
   payment_method: string
+  bank_account_id: string
   quantity: string
   unit_price: number | null
   status: BudgetStatus
@@ -50,6 +53,7 @@ const blank = (): FormState => ({
   subcategory: '',
   party: { partyId: null, name: '' },
   payment_method: '',
+  bank_account_id: '',
   quantity: '1',
   unit_price: null,
   status: 'comprado',
@@ -82,6 +86,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
             subcategory: item.subcategory ?? '',
             party: { partyId: item.party_id ?? null, name: item.supplier ?? '' },
             payment_method: item.payment_method ?? '',
+            bank_account_id: item.bank_account_id ?? '',
             quantity: fmtQty(Number(item.quantity)),
             unit_price: Number(item.unit_price),
             status: item.status,
@@ -103,6 +108,9 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
   const catSuggestions = mergeSuggestions(DEFAULT_BUDGET_CATEGORIES, categories)
   const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
   const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
+  const bankDebit = isBankDebit(form.payment_method)
+  // legado: itens "Pendente" (antigo Orçado) continuam editáveis com o status atual
+  const legacyPending = item?.status === 'orcado'
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
@@ -113,6 +121,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
     if (!qtyValid) e.quantity = 'Quantidade deve ser maior que zero.'
     else if (Math.round(qty * 1000) / 1000 !== qty) e.quantity = 'Use no máximo 3 casas decimais.'
     if (form.unit_price === null || form.unit_price < 0) e.unit_price = 'Informe o valor unitário.'
+    if (bankDebit && !form.bank_account_id) e.bank_account_id = 'Selecione a conta debitada.'
     if (form.status === 'comprado' && total <= 0 && !e.unit_price)
       e.unit_price = 'Item comprado precisa ter valor para abater no caixa.'
     setErrors(e)
@@ -127,6 +136,8 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
       party_id: form.party.partyId,
       subcategory: form.subcategory.trim() || null,
       payment_method: form.payment_method || null,
+      // conta só é enviada quando usada (compatível com bancos sem a migration 0006)
+      ...(bankDebit || item?.bank_account_id ? { bank_account_id: bankDebit ? form.bank_account_id : null } : {}),
       quantity: qty,
       unit_price: round2(form.unit_price!),
       status: form.status,
@@ -149,8 +160,8 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
         editing
           ? 'Item atualizado.'
           : form.status === 'comprado'
-            ? 'Item registrado e abatido no caixa do cliente.'
-            : 'Item adicionado ao orçamento.',
+            ? 'Item registrado e abatido no caixa da obra.'
+            : 'Item registrado.',
       )
       onClose()
     } catch (err) {
@@ -191,15 +202,17 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
             onChange={(v) => set('status', v)}
             options={[
               { value: 'comprado', label: 'Comprado', activeClassName: 'bg-brand text-white' },
-              { value: 'orcado', label: 'Orçado', activeClassName: 'bg-white text-ink' },
+              ...(legacyPending
+                ? [{ value: 'orcado' as const, label: 'Pendente', activeClassName: 'bg-white text-ink' }]
+                : []),
               { value: 'cancelado', label: 'Cancelado', activeClassName: 'bg-white/15 text-fg line-through' },
             ]}
           />
           <p className="mt-1 flex items-start gap-2 rounded-sub border border-brand/30 bg-brand-soft px-3 py-2 text-xs text-fg">
             <Info size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
             <span>
-              Itens <strong>Comprado</strong> abatem automaticamente no caixa do cliente (uma saída é criada e mantida em
-              sincronia). Itens <strong>Orçado</strong> ou <strong>Cancelado</strong> não afetam o caixa.
+              Itens <strong>Comprado</strong> abatem automaticamente no caixa da obra (uma saída é criada e mantida em
+              sincronia). Itens <strong>Cancelado</strong> não afetam o caixa.
             </span>
           </p>
         </div>
@@ -258,6 +271,16 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
           placeholder="—"
           options={payOptions.map((p) => ({ value: p, label: p }))}
         />
+        {bankDebit && (
+          <BankAccountSelect
+            label="Banco debitado"
+            required
+            value={form.bank_account_id}
+            error={errors.bank_account_id}
+            hint="Conta de onde o valor saiu. Cadastre novas contas em Cadastros → Bancos."
+            onChange={(id) => set('bank_account_id', id)}
+          />
+        )}
         <PartyCombobox
           label="Fornecedor"
           containerClassName="sm:col-span-2"

@@ -43,7 +43,7 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
       <p className="mb-4 flex items-start gap-2 rounded-sub border border-brand/30 bg-brand-soft px-3 py-2 text-xs text-fg">
         <Info size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
         <span>
-          Estes custos são pagos com dinheiro da J1 e <strong>não abatem o caixa do cliente</strong>. Eles entram apenas no{' '}
+          Estes custos são pagos com dinheiro da J1 e <strong>não abatem o caixa da obra</strong>. Eles entram apenas no{' '}
           <strong>custo total da obra</strong> (saídas da caixinha + custos J1). Para lançar, use Contas a Pagar (ou um
           lançamento avulso de saída no Fluxo de Caixa) com o centro de custo desta obra.
         </span>

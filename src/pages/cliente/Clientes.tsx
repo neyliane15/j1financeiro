@@ -76,7 +76,7 @@ export default function Clientes() {
       andamento: open.filter((c) => clientStatus(c) === 'em_andamento').length,
       ativos: open.filter((c) => clientStatus(c) === 'ativo').length,
       saldo: base.reduce((s, c) => s + c.saldo, 0),
-      orcado: base.reduce((s, c) => s + c.total_orcado, 0),
+      entradas: base.reduce((s, c) => s + c.total_entradas, 0),
       comprado: base.reduce((s, c) => s + c.total_comprado, 0),
       custoTotal: base.reduce((s, c) => s + (c.custo_total_obra ?? c.total_saidas), 0),
       custosJ1: base.reduce((s, c) => s + (c.custos_j1 ?? 0), 0),
@@ -148,11 +148,15 @@ export default function Clientes() {
           hint={kpis.negativos ? `${kpis.negativos} cliente(s) com saldo negativo` : `Soma dos caixas — ${scopeLabel}`}
         />
         <KpiCard
-          title="Total orçado"
-          value={kpis.orcado}
+          title="Total comprado"
+          value={kpis.comprado}
           icon={<ClipboardList size={17} />}
           loading={clients.isLoading}
-          hint={kpis.orcado > 0 ? `${formatPercent(kpis.comprado / kpis.orcado)} comprado` : 'Itens não cancelados'}
+          hint={
+            kpis.entradas > 0
+              ? `${formatPercent(kpis.comprado / kpis.entradas)} das entradas`
+              : 'Itens do orçamento abatidos no caixa'
+          }
         />
         <KpiCard
           title="Custo total das obras"
@@ -313,8 +317,8 @@ function ClientCard({
   onDelete: () => void
   onConclude: () => void
 }) {
-  const max = Math.max(c.total_orcado, c.total_comprado, 1)
-  const consumed = pct(c.total_comprado, c.total_orcado)
+  const max = Math.max(c.total_entradas, c.total_saidas, 1)
+  const consumed = pct(c.total_saidas, c.total_entradas)
   return (
     <Card className="flex h-full flex-col gap-5">
       <div className="flex items-start gap-3">
@@ -372,23 +376,23 @@ function ClientCard({
 
       <div className="rounded-sub bg-subtle p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <StatLabel tone="brand">Orçado x comprado</StatLabel>
+          <StatLabel tone="brand">Entradas x saídas</StatLabel>
           <span className="text-xs text-muted">
-            <span className="font-semibold tabular-nums text-fg">{c.total_orcado > 0 ? formatPercent(consumed / 100) : '—'}</span>{' '}
-            consumido
+            <span className="font-semibold tabular-nums text-fg">{c.total_entradas > 0 ? formatPercent(consumed / 100) : '—'}</span>{' '}
+            utilizado
           </span>
         </div>
         <div className="space-y-3">
           <HatchBar
-            label="Orçado"
-            value={formatBRL(c.total_orcado)}
-            percent={(c.total_orcado / max) * 100}
+            label="Entradas"
+            value={formatBRL(c.total_entradas)}
+            percent={(c.total_entradas / max) * 100}
             fillClassName="bg-white"
           />
           <HatchBar
-            label="Comprado"
-            value={formatBRL(c.total_comprado)}
-            percent={(c.total_comprado / max) * 100}
+            label="Saídas"
+            value={formatBRL(c.total_saidas)}
+            percent={(c.total_saidas / max) * 100}
             fillClassName="bg-brand"
           />
         </div>

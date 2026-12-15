@@ -30,7 +30,7 @@ const NEW_PAGES: [string, string][] = [
   ['/cadastros/bancos', 'Bancos'],
   ['/cadastros/configuracoes?aba=centros', 'Configurações'],
   ['/cliente/arquivo', 'Arquivo de obras'],
-  [CAIXA, 'Caixa do Cliente'],
+  [CAIXA, 'Caixa da Obra'],
   ['/empresa/contas-pagar', 'Contas a Pagar'],
   ['/empresa', 'Visão geral'],
 ]
@@ -47,7 +47,7 @@ test.describe('V2 — layout 390px sem overflow horizontal', () => {
     }
     // aba "Custos J1 na obra" e modal de importação
     await page.goto(CAIXA)
-    await settle(page, 'Caixa do Cliente')
+    await settle(page, 'Caixa da Obra')
     await page.getByRole('radio', { name: 'Custos J1 na obra' }).click()
     await page.waitForTimeout(400)
     await expectNoHorizontalOverflow(page)
@@ -85,7 +85,7 @@ test.describe('V2 — screenshots desktop 1440x900 @2x', () => {
     await shot(page, '20-configuracoes.png')
 
     await page.goto(CAIXA)
-    await settle(page, 'Caixa do Cliente')
+    await settle(page, 'Caixa da Obra')
     await expect(page.getByRole('table', { name: 'Lançamentos do caixa' }).locator('tbody tr').first()).toBeVisible()
     await shot(page, '21-caixinha-planilha.png', true)
 
@@ -100,7 +100,7 @@ test.describe('V2 — screenshots desktop 1440x900 @2x', () => {
 
     // importar planilha: pré-visualização (sem confirmar)
     await page.goto(CAIXA)
-    await settle(page, 'Caixa do Cliente')
+    await settle(page, 'Caixa da Obra')
     const money = (v: number) => ({ value: v, type: Number, format: '#,##0.00' })
     const xlsx = await writeXlsxFile([
       [{ value: 'RESUMO DE CAIXA DE OBRA', fontWeight: 'bold' }],

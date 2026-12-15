@@ -57,12 +57,12 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     key: 'cliente',
-    label: 'Cliente',
+    label: 'Caixa da Obra',
     to: '/cliente',
     icon: Users,
     items: [
       { label: 'Clientes', to: '/cliente', icon: Users, end: true },
-      { label: 'Caixa do Cliente', to: '/cliente/:id/caixa', icon: Wallet },
+      { label: 'Caixa da Obra', to: '/cliente/:id/caixa', icon: Wallet },
       { label: 'Orçamento', to: '/cliente/:id/orcamento', icon: ClipboardList },
       { label: 'Arquivo de obras', to: '/cliente/arquivo', icon: Archive },
     ],

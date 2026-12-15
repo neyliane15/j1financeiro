@@ -21,7 +21,7 @@ test('colunas Fornecedor, Unidade e Centro de custo com os dados do seed', async
   const cells = await rowCells(row)
   expect(cells.slice(0, 8)).toEqual([
     `${br(today)} Comp. ${br(today)}`,
-    'Material elétrico - Camboinhas',
+    'Material elétrico - Camboinhas Boleto · Inter PJ · Banco Inter',
     'ELETRO PIRATININGA',
     'J1 Arquitetura',
     'Obra – CAMBOINHAS',

@@ -50,7 +50,7 @@ export const DRE_GROUP_ORDER: DreGroup[] = [
 ]
 export const CASH_TYPE_LABEL: Record<CashType, string> = { entrada: 'Entrada', saida: 'Saída' }
 export const BUDGET_STATUS_LABEL: Record<BudgetStatus, string> = {
-  orcado: 'Orçado',
+  orcado: 'Pendente',
   comprado: 'Comprado',
   cancelado: 'Cancelado',
 }
@@ -540,11 +540,21 @@ export interface ClientCashEntry {
   subcategory: string | null
   payment_method: string | null
   notes: string | null
+  /** 0006: conta bancária (forma "Débito em conta") */
+  bank_account_id?: UUID | null
+}
+
+export interface ClientCashView {
+  /** 0006: nome da conta e do banco (client_cash_view) */
+  bank_account_name?: string | null
+  bank_name?: string | null
 }
 
 export interface BudgetItem {
   party_id: UUID | null
   subcategory: string | null
   payment_method: string | null
+  /** 0006: conta bancária (forma "Débito em conta") */
+  bank_account_id?: UUID | null
 }
 
