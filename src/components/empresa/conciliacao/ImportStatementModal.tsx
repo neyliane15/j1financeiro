@@ -10,6 +10,7 @@ import { friendlyError } from '../shared'
 import {
   applyCsvMapping,
   decodeStatementFile,
+  descriptionExtends,
   guessCsvMapping,
   isOfx,
   parseOFX,
@@ -24,6 +25,14 @@ type Parsed =
   | { kind: 'csv'; fileName: string; rows: string[][]; mapping: CsvMapping }
 
 const MAX_PREVIEW = 300
+
+interface ExistingLine {
+  id: string
+  fitid: string | null
+  line_date: string
+  amount: number
+  description: string
+}
 
 export function ImportStatementModal({
   account,
@@ -40,7 +49,7 @@ export function ImportStatementModal({
   const inputRef = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<Parsed | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
-  const [existing, setExisting] = useState<Set<string>>(new Set())
+  const [existingLines, setExistingLines] = useState<ExistingLine[]>([])
   const [saving, setSaving] = useState(false)
 
   async function onFile(file: File) {
@@ -56,10 +65,14 @@ export function ImportStatementModal({
         setParsed({ kind: 'csv', fileName: file.name, rows, mapping: guessCsvMapping(rows) })
       }
       // fitids já importados nesta conta (para marcar duplicatas na prévia)
-      const ex = unwrap<{ fitid: string | null }[]>(
-        await supabase.from('bank_statement_lines').select('fitid').eq('bank_account_id', account.bank_account_id).limit(20000),
+      const ex = unwrap<ExistingLine[]>(
+        await supabase
+          .from('bank_statement_lines')
+          .select('id,fitid,line_date,amount,description')
+          .eq('bank_account_id', account.bank_account_id)
+          .limit(20000),
       )
-      setExisting(new Set(ex.map((x) => x.fitid ?? '').filter(Boolean)))
+      setExistingLines((ex ?? []).map((x) => ({ ...x, amount: Number(x.amount) })))
     } catch (e) {
       setParsed(null)
       setReadError(friendlyError(e))
@@ -72,7 +85,33 @@ export function ImportStatementModal({
     return applyCsvMapping(parsed.rows, parsed.mapping)
   }, [parsed])
 
-  const newLines = useMemo(() => (result?.lines ?? []).filter((l) => !existing.has(l.fitid)), [result, existing])
+  // Reimportação: linha já existente (mesmo fitid, ou mesma data/valor com descrição que a nova completa)
+  // não é duplicada; se a descrição nova for mais completa, a antiga é atualizada.
+  const { newLines, toComplete } = useMemo(() => {
+    const byFitid = new Map(existingLines.filter((e) => e.fitid).map((e) => [e.fitid!, e]))
+    const used = new Set<string>()
+    const fresh: StatementLine[] = []
+    const complete: { id: string; description: string }[] = []
+    for (const l of result?.lines ?? []) {
+      let ex = byFitid.get(l.fitid)
+      if (!ex)
+        ex = existingLines.find(
+          (e) =>
+            !used.has(e.id) &&
+            e.line_date === l.date &&
+            Math.abs(e.amount - l.amount) < 0.005 &&
+            descriptionExtends(e.description, l.description),
+        )
+      if (!ex) {
+        fresh.push(l)
+        continue
+      }
+      used.add(ex.id)
+      if (descriptionExtends(ex.description, l.description)) complete.push({ id: ex.id, description: l.description.slice(0, 500) })
+    }
+    return { newLines: fresh, toComplete: complete }
+  }, [result, existingLines])
+  const newFitids = useMemo(() => new Set(newLines.map((l) => l.fitid)), [newLines])
   const dupCount = (result?.lines.length ?? 0) - newLines.length
   const credits = newLines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0)
   const debits = newLines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0)
@@ -86,9 +125,12 @@ export function ImportStatementModal({
     !digits(accountNumber).includes(digits(parsed.accountId))
 
   async function handleImport() {
-    if (!newLines.length) return
+    if (!newLines.length && !toComplete.length) return
     setSaving(true)
     try {
+      for (const c of toComplete) {
+        unwrap(await supabase.from('bank_statement_lines').update({ description: c.description }).eq('id', c.id))
+      }
       const batch = crypto.randomUUID()
       let inserted = 0
       for (let i = 0; i < newLines.length; i += 500) {
@@ -112,9 +154,12 @@ export function ImportStatementModal({
         inserted += r.length
       }
       await invalidate()
-      const skipped = newLines.length - inserted + dupCount
+      const skipped = newLines.length - inserted + dupCount - toComplete.length
       toast.success(
         `${inserted} ${inserted === 1 ? 'linha importada' : 'linhas importadas'}` +
+          (toComplete.length
+            ? ` · ${toComplete.length} ${toComplete.length === 1 ? 'descrição completada' : 'descrições completadas'}`
+            : '') +
           (skipped > 0 ? ` · ${skipped} já existente${skipped === 1 ? '' : 's'} ignorada${skipped === 1 ? '' : 's'}` : '') +
           '.',
       )
@@ -141,8 +186,12 @@ export function ImportStatementModal({
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button icon={<Upload size={16} />} loading={saving} disabled={!newLines.length} onClick={() => void handleImport()}>
-            {newLines.length ? `Importar ${newLines.length} ${newLines.length === 1 ? 'linha' : 'linhas'}` : 'Importar'}
+          <Button icon={<Upload size={16} />} loading={saving} disabled={!newLines.length && !toComplete.length} onClick={() => void handleImport()}>
+            {newLines.length
+              ? `Importar ${newLines.length} ${newLines.length === 1 ? 'linha' : 'linhas'}`
+              : toComplete.length
+                ? `Completar ${toComplete.length} ${toComplete.length === 1 ? 'descrição' : 'descrições'}`
+                : 'Importar'}
           </Button>
         </>
       }
@@ -197,6 +246,11 @@ export function ImportStatementModal({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge variant="brand">{newLines.length} novas</Badge>
               {dupCount > 0 && <Badge variant="neutral">{dupCount} já importadas</Badge>}
+              {toComplete.length > 0 && (
+                <Badge variant="info">
+                  {toComplete.length} {toComplete.length === 1 ? 'descrição será completada' : 'descrições serão completadas'}
+                </Badge>
+              )}
               {result.errors.length > 0 && <Badge variant="danger">{result.errors.length} com erro</Badge>}
               <span className="ml-auto text-muted">
                 Créditos <b className="text-positive">{formatBRL(credits)}</b> · Débitos{' '}
@@ -224,7 +278,7 @@ export function ImportStatementModal({
                   </THead>
                   <TBody>
                     {result.lines.slice(0, MAX_PREVIEW).map((l) => {
-                      const dup = existing.has(l.fitid)
+                      const dup = !newFitids.has(l.fitid)
                       return (
                         <TR key={l.fitid} className={cn(dup && 'opacity-50')}>
                           <TD className="whitespace-nowrap tabular-nums">{formatDate(l.date)}</TD>

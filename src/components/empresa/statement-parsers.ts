@@ -189,6 +189,13 @@ export function joinDescriptions(...parts: (string | null | undefined)[]): strin
   return out.join(' - ')
 }
 
+/** A nova descrição completa a antiga (contém o texto dela e é maior)? Usado ao reimportar um extrato. */
+export function descriptionExtends(oldDesc: string, newDesc: string): boolean {
+  const o = normDesc(oldDesc)
+  const n = normDesc(newDesc)
+  return n.length > o.length && n.includes(o)
+}
+
 function decodeEntities(s: string): string {
   return s
     .replace(/&lt;/gi, '<')
@@ -233,7 +240,14 @@ export function parseOFX(text: string): OfxResult {
     const date = parseOfxDate(ofxField(b, 'DTPOSTED') ?? ofxField(b, 'DTUSER'))
     const amount = parseAmount(ofxField(b, 'TRNAMT'))
     const description =
-      joinDescriptions(ofxField(b, 'NAME'), ofxField(b, 'MEMO'), ofxField(b, 'PAYEEID')) ||
+      joinDescriptions(
+        ofxField(b, 'NAME'),
+        ofxField(b, 'EXTDNAME'),
+        ofxField(b, 'MEMO'),
+        ofxField(b, 'PAYEEID'),
+        // <PAYEE><NAME>…</NAME></PAYEE> (favorecido detalhado)
+        ofxField(/<PAYEE>[\s\S]*?(<\/PAYEE>|$)/i.exec(b)?.[0] ?? '', 'NAME'),
+      ) ||
       ofxField(b, 'TRNTYPE') ||
       'Lançamento'
     if (!date) {
@@ -357,7 +371,7 @@ const norm = (s: string) =>
 
 const PATTERNS: Record<Exclude<keyof CsvMapping, 'headerRow' | 'description2'>, RegExp> = {
   date: /^(data|dt|date)\b|data (do )?(lancamento|movimento|mov)/,
-  description: /descri|historico|hist\b|memo|lancamento|detalhe|estabelecimento|favorecido|complemento|identifica|beneficiario|destinatario|remetente|^nome\b/,
+  description: /descri|historico|hist\b|memo|lancamento|detalhe|estabelecimento|favorecido|complemento|identifica|beneficiario|destinatario|remetente|^nome\b|^titulo|contraparte|pagador|recebedor/,
   amount: /^(valor|vlr|value|amount|quantia|montante)\b|valor \(r\$\)|valor r\$/,
   credit: /credito|entrada|^cred\b|^c$/,
   debit: /debito|saida|^deb\b|^d$/,

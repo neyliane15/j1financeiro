@@ -7,6 +7,7 @@ import {
   generatedFitid,
   guessCsvMapping,
   isOfx,
+  descriptionExtends,
   joinDescriptions,
   parseAmount,
   parseBRDate,
@@ -383,5 +384,29 @@ Data Lançamento;Histórico;Descrição;Valor;Saldo
 10/12/2026;Pix enviado;Fulano de Tal Pereira;-1.200,00;8.800,00`
     const r = parseCSV(csv)
     expect(r.lines[0].description).toBe('Pix enviado - Fulano de Tal Pereira')
+  })
+
+  it('CSV do C6: junta "Título" e "Descrição" (favorecido do Pix)', () => {
+    const csv = `Data Lançamento,Data Contábil,Título,Descrição,Entrada(R$),Saída(R$),Saldo do Dia(R$)
+14/12/2026,14/12/2026,Pix enviado para MARIA DA SILVA,TRANSF ENVIADA PIX,0,480.00,1000.00
+14/12/2026,14/12/2026,Pix recebido de JONE ELIAS DE ANDRADE,Pix recebido de JONE ELIAS DE ANDRADE,1000.00,0,2000.00`
+    const r = parseCSV(csv)
+    expect(r.mapping).toMatchObject({ date: 0, description: 2, description2: 3, credit: 4, debit: 5 })
+    expect(r.lines.map((l) => [l.description, l.amount])).toEqual([
+      ['Pix enviado para MARIA DA SILVA - TRANSF ENVIADA PIX', -480],
+      ['Pix recebido de JONE ELIAS DE ANDRADE', 1000],
+    ])
+  })
+
+  it('OFX: favorecido em <PAYEE><NAME> e <EXTDNAME>', () => {
+    const ofx = `<OFX><STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261214</DTPOSTED><TRNAMT>-480.00</TRNAMT><FITID>P1</FITID>
+<MEMO>TRANSF ENVIADA PIX</MEMO><EXTDNAME>MARIA DA SILVA</EXTDNAME></STMTTRN></OFX>`
+    expect(parseOFX(ofx).lines[0].description).toBe('MARIA DA SILVA - TRANSF ENVIADA PIX')
+  })
+
+  it('descriptionExtends: reimportação completa a descrição antiga', () => {
+    expect(descriptionExtends('TRANSF ENVIADA PIX', 'Pix enviado para MARIA - TRANSF ENVIADA PIX')).toBe(true)
+    expect(descriptionExtends('TRANSF ENVIADA PIX', 'TRANSF ENVIADA PIX')).toBe(false)
+    expect(descriptionExtends('TARIFA', 'PIX ENVIADO')).toBe(false)
   })
 })
