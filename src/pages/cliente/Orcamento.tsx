@@ -43,8 +43,6 @@ import type { BudgetItem, BudgetStatus } from '@/lib/types'
 
 type StatusFilter = 'todos' | BudgetStatus
 
-const fmtQty = (q: number) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(q)
-
 const BAR_STYLES = [
   { fill: 'bg-brand', text: 'text-white' },
   { fill: 'bg-yellow', text: 'text-ink' },
@@ -385,9 +383,7 @@ export default function Orcamento() {
                 <TH>Sub-categoria</TH>
                 <TH>Fornecedor</TH>
                 <TH>Pgto</TH>
-                <TH align="right">Qtd</TH>
-                <TH align="right">Valor unit.</TH>
-                <TH align="right">Total</TH>
+                <TH align="right">Valor</TH>
                 <TH>Status</TH>
                 <TH align="right">
                   <span className="sr-only">Ações</span>
@@ -396,7 +392,7 @@ export default function Orcamento() {
             </THead>
             <TBody>
               {filtered.length === 0 ? (
-                <TEmpty colSpan={11}>Nenhum item corresponde aos filtros.</TEmpty>
+                <TEmpty colSpan={9}>Nenhum item corresponde aos filtros.</TEmpty>
               ) : (
                 filtered.map((i) => (
                   <TR key={i.id} className={cn(i.status === 'cancelado' && 'text-muted')}>
@@ -431,8 +427,6 @@ export default function Orcamento() {
                         bank={i.bank_account_id ? bankLabel(banks.byId.get(i.bank_account_id)) || null : null}
                       />
                     </TD>
-                    <TD numeric>{fmtQty(i.quantity)}</TD>
-                    <TD numeric>{formatBRL(i.unit_price)}</TD>
                     <TD numeric className={cn('font-semibold', i.status === 'cancelado' && 'line-through')}>
                       {formatBRL(i.total)}
                     </TD>
@@ -485,7 +479,7 @@ export default function Orcamento() {
             {filtered.length > 0 && (
               <TFoot>
                 <tr>
-                  <TD colSpan={8} className="text-muted">
+                  <TD colSpan={6} className="text-muted">
                     Total comprado {status === 'todos' && !search ? '' : '(filtrado) '}— abatido no caixa da obra
                   </TD>
                   <TD numeric>{formatBRL(filteredTotal)}</TD>

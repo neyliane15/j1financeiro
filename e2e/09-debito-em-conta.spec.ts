@@ -61,7 +61,7 @@ test('Caixa da Obra e Orçamento: Débito em conta com banco; sem status "Orçad
   let d = dialog(page, 'Novo item do orçamento')
   await expect(d.getByRole('radio')).toHaveText(['Comprado', 'Cancelado'])
   await d.getByLabel(/^Item \/ descrição/).fill('Porcelanato')
-  await d.getByLabel(/^Valor unitário/).fill('1.200,00')
+  await d.getByLabel(/^Valor/).fill('1.200,00')
   await d.getByLabel('Forma de pagamento').selectOption('Débito em conta')
   await d.getByRole('button', { name: 'Adicionar item' }).click()
   await expect(d.getByText('Selecione a conta debitada.')).toBeVisible()

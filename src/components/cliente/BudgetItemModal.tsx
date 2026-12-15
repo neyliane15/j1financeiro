@@ -9,7 +9,7 @@ import { PartyCombobox, type PartyValue } from '@/components/cadastros/PartyComb
 import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { unwrap } from '@/hooks/useSupabaseQuery'
-import { formatBRL, formatNumber, parseNumber, todayISO } from '@/lib/format'
+import { todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus, ClientView } from '@/lib/types'
 import { DEFAULT_CASH_CATEGORIES, mergeSuggestions } from './CashEntryModal'
@@ -40,8 +40,8 @@ interface FormState {
   party: PartyValue
   payment_method: string
   bank_account_id: string
-  quantity: string
-  unit_price: number | null
+  /** valor do item (sem quantidade: o item é lançado pelo valor total) */
+  amount: number | null
   status: BudgetStatus
   notes: string
 }
@@ -54,14 +54,10 @@ const blank = (): FormState => ({
   party: { partyId: null, name: '' },
   payment_method: '',
   bank_account_id: '',
-  quantity: '1',
-  unit_price: null,
+  amount: null,
   status: 'comprado',
   notes: '',
 })
-
-const fmtQty = (q: number) =>
-  new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(q)
 
 export function BudgetItemModal({ open, onClose, client, item, categories, suppliers, subcategories = [] }: BudgetItemModalProps) {
   const toast = useToast()
@@ -87,8 +83,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
             party: { partyId: item.party_id ?? null, name: item.supplier ?? '' },
             payment_method: item.payment_method ?? '',
             bank_account_id: item.bank_account_id ?? '',
-            quantity: fmtQty(Number(item.quantity)),
-            unit_price: Number(item.unit_price),
+            amount: Number(item.total),
             status: item.status,
             notes: item.notes ?? '',
           }
@@ -101,9 +96,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
     setErrors((e) => ({ ...e, [k]: undefined }))
   }
 
-  const qty = parseNumber(form.quantity)
-  const qtyValid = Number.isFinite(qty) && qty > 0
-  const total = qtyValid && form.unit_price !== null ? round2(qty * form.unit_price) : 0
+  const total = form.amount !== null ? round2(form.amount) : 0
 
   const catSuggestions = mergeSuggestions(DEFAULT_BUDGET_CATEGORIES, categories)
   const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
@@ -122,13 +115,11 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.item_date)) e.item_date = 'Informe a data.'
     if (!form.description.trim()) e.description = 'Descreva o item.'
     if (!form.category.trim()) e.category = 'Informe a categoria.'
-    if (!qtyValid) e.quantity = 'Quantidade deve ser maior que zero.'
-    else if (Math.round(qty * 1000) / 1000 !== qty) e.quantity = 'Use no máximo 3 casas decimais.'
-    if (form.unit_price === null || form.unit_price < 0) e.unit_price = 'Informe o valor unitário.'
+    if (form.amount === null || form.amount < 0) e.amount = 'Informe o valor.'
     if (bankRequired && !form.bank_account_id)
       e.bank_account_id = bankDebit ? 'Selecione a conta debitada.' : 'Selecione o banco do pagamento.'
-    if (form.status === 'comprado' && total <= 0 && !e.unit_price)
-      e.unit_price = 'Item comprado precisa ter valor para abater no caixa.'
+    if (form.status === 'comprado' && total <= 0 && !e.amount)
+      e.amount = 'Item comprado precisa ter valor para abater no caixa.'
     setErrors(e)
     if (Object.keys(e).length) return
 
@@ -143,8 +134,9 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
       payment_method: form.payment_method || null,
       // conta só é enviada quando usada (compatível com bancos sem a migration 0006)
       ...(bankShown || item?.bank_account_id ? { bank_account_id: bankShown ? form.bank_account_id || null : null } : {}),
-      quantity: qty,
-      unit_price: round2(form.unit_price!),
+      // sem quantidade: sempre 1 × valor (itens antigos com quantidade passam a guardar o total)
+      quantity: 1,
+      unit_price: total,
       status: form.status,
       notes: form.notes.trim() || null,
     }
@@ -295,32 +287,14 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
           freeSuggestions={suppliers}
           placeholder="Opcional — busque no cadastro ou digite"
         />
-        <Input
-          label="Quantidade"
-          required
-          inputMode="decimal"
-          value={form.quantity}
-          onChange={(e) => set('quantity', e.target.value.replace(/[^\d.,]/g, ''))}
-          onBlur={() => qtyValid && set('quantity', fmtQty(qty))}
-          error={errors.quantity}
-          className="text-right tabular-nums"
-        />
         <CurrencyInput
-          label="Valor unitário"
+          label="Valor"
           required
-          value={form.unit_price}
-          onValueChange={(v) => set('unit_price', v === null ? null : Math.abs(v))}
-          error={errors.unit_price}
+          containerClassName="sm:col-span-2"
+          value={form.amount}
+          onValueChange={(v) => set('amount', v === null ? null : Math.abs(v))}
+          error={errors.amount}
         />
-        <div
-          className="flex items-center justify-between rounded-sub bg-subtle px-4 py-3 sm:col-span-2"
-          aria-live="polite"
-        >
-          <span className="text-sm text-muted">
-            Total {qtyValid && form.unit_price !== null ? `(${fmtQty(qty)} × ${formatNumber(form.unit_price)})` : ''}
-          </span>
-          <span className="text-xl font-semibold tabular-nums text-fg">{formatBRL(total)}</span>
-        </div>
         <Textarea
           label="Observações"
           containerClassName="sm:col-span-2"
