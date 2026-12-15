@@ -19,8 +19,18 @@ update public.profiles set role = 'admin' where id = 'a3000000-0000-0000-0000-00
 -- ---------------------------------------------------------------------
 -- Dados (como postgres) — empresa A
 -- ---------------------------------------------------------------------
+-- categorias de despesa "soltas" (sem subcategorias), como as do plano antigo:
+-- os relatórios continuam valendo para qualquer categoria da empresa
+insert into public.categories (company_id, name, type, dre_group) values
+  ('c3000000-0000-0000-0000-00000000000a', 'Impostos sobre vendas', 'despesa', 'deducoes'),
+  ('c3000000-0000-0000-0000-00000000000a', 'Salários',              'despesa', 'despesas_operacionais'),
+  ('c3000000-0000-0000-0000-00000000000a', 'Aluguel',               'despesa', 'despesas_operacionais'),
+  ('c3000000-0000-0000-0000-00000000000a', 'Juros e tarifas',       'despesa', 'despesas_financeiras'),
+  ('c3000000-0000-0000-0000-00000000000a', 'IRPJ/CSLL',             'despesa', 'impostos');
+
 create temp table cat as
-  select name, id from public.categories where company_id = 'c3000000-0000-0000-0000-00000000000a';
+  select name, id from public.categories
+   where company_id = 'c3000000-0000-0000-0000-00000000000a' and parent_id is null;
 
 insert into public.accounts_receivable
   (company_id, description, category_id, amount, competence_date, due_date, received_date, received_amount)

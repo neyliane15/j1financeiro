@@ -1,3 +1,4 @@
+import { buildCategoryTree } from '@/lib/categories'
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowUpRight, RefreshCw } from 'lucide-react'
@@ -100,7 +101,8 @@ export function previousPeriod(p: Period): Period {
 export function useCategories(type?: CategoryType) {
   const q = useTable<Category>('categories', { order: [{ column: 'name' }] })
   const data = useMemo(() => (type ? q.data?.filter((c) => c.type === type) : q.data) ?? [], [q.data, type])
-  return { ...q, data }
+  const tree = useMemo(() => buildCategoryTree(data), [data])
+  return { ...q, data, tree }
 }
 
 /**

@@ -43,15 +43,15 @@ begin
 
   -- categorias padrão
   assert (select count(*) from public.categories
-           where company_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 11, 'A deveria ter 11 categorias';
+           where company_id = 'aaaaaaaa-0000-0000-0000-000000000001') = 38, 'A deveria ter 38 categorias (plano de contas)';
   assert (select count(*) from public.categories
-           where company_id = 'bbbbbbbb-0000-0000-0000-000000000001') = 11, 'B deveria ter 11 categorias';
+           where company_id = 'bbbbbbbb-0000-0000-0000-000000000001') = 38, 'B deveria ter 38 categorias (plano de contas)';
   assert exists (select 1 from public.categories
                   where company_id = 'aaaaaaaa-0000-0000-0000-000000000001'
                     and name = 'Vendas' and type = 'receita' and dre_group = 'receita_bruta'),
          'categoria Vendas ausente';
   assert exists (select 1 from public.categories
-                  where name = 'IRPJ/CSLL' and dre_group = 'impostos'), 'categoria IRPJ/CSLL ausente';
+                  where name = 'Impostos' and dre_group = 'deducoes' and parent_id is not null), 'subcategoria Impostos ausente';
 end $$;
 
 -- e-mail sincronizado
@@ -82,7 +82,7 @@ begin
   assert public.current_company_id() = 'aaaaaaaa-0000-0000-0000-000000000001', 'current_company_id A';
   assert not public.is_admin(), 'a1 não é admin';
   assert (select count(*) from public.companies) = 1, 'A1 deve ver só 1 empresa';
-  assert (select count(*) from public.categories) = 11, 'A1 deve ver só 11 categorias';
+  assert (select count(*) from public.categories) = 38, 'A1 deve ver só 38 categorias';
   assert (select count(*) from public.accounts_payable) = 0, 'A1 não vê payables de B';
   assert (select count(*) from public.accounts_receivable) = 0, 'A1 não vê receivables de B';
   assert (select count(*) from public.cash_transactions) = 0, 'A1 não vê caixa de B';
@@ -219,7 +219,7 @@ do $$ begin
   assert (select status from public.accounts_receivable_view) = 'pendente', 'due_date hoje = pendente';
   assert (select count(*) from public.accounts_receivable) = 1, 'B1 vê só receivable de B';
   assert (select count(*) from public.cash_transactions) = 1, 'B1 vê só caixa de B';
-  assert (select count(*) from public.categories) = 11, 'B1 vê só categorias de B';
+  assert (select count(*) from public.categories) = 38, 'B1 vê só categorias de B';
   -- não altera/exclui dados de A
   delete from public.accounts_payable where company_id = 'aaaaaaaa-0000-0000-0000-000000000001';
 end $$;
@@ -260,10 +260,10 @@ begin
   assert (select count(*) from public.profiles) = 5, 'admin vê todos perfis';
   assert (select count(*) from public.accounts_payable) = 3, 'admin vê todos payables (B1 não apagou de A)';
   assert (select count(*) from public.accounts_payable_view) = 3, 'admin vê toda a view';
-  assert (select count(*) from public.categories) = 22, 'admin vê todas categorias';
+  assert (select count(*) from public.categories) = 76, 'admin vê todas categorias';
 
   insert into public.companies (name) values ('Empresa C') returning id into v_id;
-  assert (select count(*) from public.categories where company_id = v_id) = 11,
+  assert (select count(*) from public.categories where company_id = v_id) = 38,
          'categorias padrão criadas para empresa criada pelo admin';
   -- admin cria lançamento em outra empresa (company_id explícito)
   insert into public.accounts_payable (company_id, description, amount, due_date)

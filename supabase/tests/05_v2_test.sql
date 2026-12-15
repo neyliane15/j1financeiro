@@ -643,7 +643,7 @@ begin
     ('RA2', (select id from public.categories where name = 'Serviços'),  2000, '2025-02-10', '2025-02-20', null, null, arq);
   insert into public.accounts_payable
     (description, category_id, amount, competence_date, due_date, paid_date, paid_amount, business_unit_id) values
-    ('PE1', (select id from public.categories where name = 'Salários'),    3000, '2025-01-05', '2025-01-05', '2025-01-05', 2900, eng),
+    ('PE1', (select id from public.categories where name = 'Salário'),     3000, '2025-01-05', '2025-01-05', '2025-01-05', 2900, eng),
     ('PA1', (select id from public.categories where name = 'Materiais'),   4000, '2025-01-25', '2025-02-10', '2025-02-10', null, arq),
     ('PA2', (select id from public.categories where name = 'Mão de obra'), 1500, '2025-02-15', '2025-02-28', null, null, arq),
     ('PN1', (select id from public.categories where name = 'Aluguel'),      500, '2025-02-01', '2025-02-01', '2025-02-01', null, null);
@@ -714,15 +714,15 @@ begin
   select string_agg(format('%s|%s|%s|%s', month, dre_group, category_name, total), ';'
                     order by month, dre_group::text, category_name)
     into v_got from public.rpc_dre('2025-01-01', '2025-02-28');
-  v_exp := '2025-01-01|custos|Materiais|4200.00;2025-01-01|despesas_operacionais|Salários|3000.00;'
+  v_exp := '2025-01-01|custos|Materiais|4200.00;2025-01-01|despesas_operacionais|Pessoal|3000.00;'
         || '2025-01-01|receita_bruta|Serviços|16000.00;'
-        || '2025-02-01|custos|Mão de obra|1500.00;2025-02-01|despesas_operacionais|Aluguel|500.00;'
+        || '2025-02-01|custos|Mão de obra|1500.00;2025-02-01|despesas_operacionais|Cto|500.00;'
         || '2025-02-01|receita_bruta|Serviços|2000.00;2025-02-01|receita_bruta|Vendas|1300.00';
   assert v_got = v_exp, format('dre Todas: %s', v_got);
   select string_agg(format('%s|%s|%s|%s', month, dre_group, category_name, total), ';'
                     order by month, dre_group::text, category_name)
     into v_got from public.rpc_dre('2025-01-01', '2025-02-28', null, eng);
-  v_exp := '2025-01-01|despesas_operacionais|Salários|3000.00;2025-01-01|receita_bruta|Serviços|10000.00;'
+  v_exp := '2025-01-01|despesas_operacionais|Pessoal|3000.00;2025-01-01|receita_bruta|Serviços|10000.00;'
         || '2025-02-01|receita_bruta|Vendas|300.00';
   assert v_got = v_exp, format('dre Engenharia: %s', v_got);
   select string_agg(format('%s|%s|%s|%s', month, dre_group, category_name, total), ';'

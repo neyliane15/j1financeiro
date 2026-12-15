@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { Button, CurrencyInput, Input, Modal, Select, cn, useToast } from '@/components/ui'
+import { Button, CurrencyInput, Input, Modal, cn, useToast } from '@/components/ui'
 import { supabase } from '@/lib/supabase'
 import { todayISO } from '@/lib/format'
 import { unwrap, useActiveCompanyId, useInvalidatingMutation } from '@/hooks/useSupabaseQuery'
@@ -13,7 +13,7 @@ import {
   BusinessUnitSelect,
   CostCenterSelect,
   PartyCombobox,
-  SubcategoryInput,
+  CategoryPicker,
 } from './lookups'
 
 export type TxRow = CashTransaction &
@@ -198,14 +198,14 @@ export function CashTransactionModal({
           className="sm:col-span-2"
           placeholder="Opcional — cadastro ou texto livre"
         />
-        <Select
-          label="Categoria"
-          containerClassName="sm:col-span-2"
+        <CategoryPicker
+          categories={catOptions}
           value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          placeholder="Sem categoria"
-          options={catOptions.map((c) => ({ value: c.id, label: c.name }))}
-          hint="A categoria define em qual linha da DRE o lançamento aparece."
+          onChange={setCategoryId}
+          categoryHint="A categoria define em qual linha da DRE o lançamento aparece."
+          freeSubcategory={
+            hasSubcategory ? { value: subcategory, onChange: setSubcategory, suggestions: DEFAULT_SUBCATEGORIES } : undefined
+          }
         />
         <BusinessUnitSelect
           value={unitId}
@@ -224,9 +224,6 @@ export function CashTransactionModal({
           }}
         />
         <BankAccountSelect value={bankAccountId} onChange={setBankAccountId} />
-        {hasSubcategory && (
-          <SubcategoryInput value={subcategory} onChange={setSubcategory} suggestions={DEFAULT_SUBCATEGORIES} />
-        )}
       </form>
     </Modal>
   )

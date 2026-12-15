@@ -38,8 +38,11 @@ import {
   capFirst,
   sumBy,
   useCashFlowSeries,
+  useCategories,
 } from '@/components/empresa/shared'
 import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
+import { CashFlowByCategory } from '@/components/empresa/CashFlowByCategory'
+import { categoryPath } from '@/lib/categories'
 import { CashTransactionModal, type TxRow } from '@/components/empresa/CashTransactionModal'
 import { CostCenterSelect, UnitName, useCostCenters } from '@/components/empresa/lookups'
 import { supabase } from '@/lib/supabase'
@@ -269,6 +272,8 @@ export default function FluxoCaixa() {
         )}
       </Card>
 
+      <CashFlowByCategory start={period.start} end={period.end} label={period.label} />
+
       <CashTransactionsSection start={period.start} end={period.end} label={period.label} />
     </div>
   )
@@ -309,6 +314,7 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
   const toast = useToast()
   const bu = useBusinessUnit()
   const costCenters = useCostCenters()
+  const categories = useCategories()
   const [costCenterFilter, setCostCenterFilter] = useState('')
   const list = useTable<TxRow>('cash_transactions', {
     key: ['cash_transactions', start, end, bu.selectedId],
@@ -390,7 +396,11 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
                     <p className="text-xs text-muted">{[r.supplier, r.subcategory].filter(Boolean).join(' · ')}</p>
                   )}
                 </TD>
-                <TD className="whitespace-nowrap">{r.categories?.name ?? <span className="text-muted">Sem categoria</span>}</TD>
+                <TD className="whitespace-nowrap">
+                  {(categoryPath(categories.tree, r.category_id) || r.categories?.name) ?? (
+                    <span className="text-muted">Sem categoria</span>
+                  )}
+                </TD>
                 {showUnit && (
                   <TD>
                     <UnitName id={r.business_unit_id} />

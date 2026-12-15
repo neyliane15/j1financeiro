@@ -28,6 +28,7 @@ import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { useClients } from '@/components/cliente/queries'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
+import { CategoriesSection } from '@/components/cadastros/CategoriesSection'
 import {
   useBusinessUnits,
   useCostCenters,
@@ -38,8 +39,8 @@ import { unwrap } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BusinessUnit, CostCenter } from '@/lib/types'
 
-type Tab = 'unidades' | 'centros'
-const TABS: Tab[] = ['unidades', 'centros']
+type Tab = 'unidades' | 'centros' | 'categorias'
+const TABS: Tab[] = ['unidades', 'centros', 'categorias']
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null)
 const UNIT_COLORS = ['#009D71', '#FFC72C', '#3DDC84', '#4EA8FF', '#B07CFF', '#FF8A3D', '#FF5A4E', '#FFFFFF']
@@ -53,7 +54,7 @@ export default function Configuracoes() {
     <div>
       <PageHeader
         title="Configurações"
-        subtitle="Unidades de negócio e centros de custo da empresa (contas bancárias ficam em Cadastros → Bancos)"
+        subtitle="Unidades de negócio, centros de custo e categorias da empresa (contas bancárias ficam em Cadastros → Bancos)"
         actions={
           <SegmentedControl<Tab>
             label="Seção de configurações"
@@ -67,11 +68,12 @@ export default function Configuracoes() {
             options={[
               { value: 'unidades', label: 'Unidades de negócio' },
               { value: 'centros', label: 'Centros de custo' },
+              { value: 'categorias', label: 'Categorias' },
             ]}
           />
         }
       />
-      {tab === 'unidades' ? <UnitsSection /> : <CentersSection />}
+      {tab === 'unidades' ? <UnitsSection /> : tab === 'centros' ? <CentersSection /> : <CategoriesSection />}
     </div>
   )
 }

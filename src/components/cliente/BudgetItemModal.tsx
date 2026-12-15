@@ -14,8 +14,8 @@ import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus, ClientView } from '@/lib/types'
 import { DEFAULT_CASH_CATEGORIES, mergeSuggestions } from './CashEntryModal'
 import { DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
-import { BankAccountSelect } from '@/components/empresa/lookups'
-import { isBankDebit } from '@/lib/payment'
+import { BankAccountSelect, useBankAccounts } from '@/components/empresa/lookups'
+import { isBankDebit, needsBank } from '@/lib/payment'
 import { useInvalidateCliente } from './queries'
 import { SegmentedControl } from './SegmentedControl'
 import { round2 } from './utils'
@@ -108,6 +108,10 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
   const catSuggestions = mergeSuggestions(DEFAULT_BUDGET_CATEGORIES, categories)
   const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
   const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
+  const bankAccounts = useBankAccounts()
+  // banco pedido para toda forma de pagamento (menos dinheiro); obrigatório se a empresa tem contas
+  const bankShown = needsBank(form.payment_method)
+  const bankRequired = bankShown && bankAccounts.all.some((a) => a.active)
   const bankDebit = isBankDebit(form.payment_method)
   // legado: itens "Pendente" (antigo Orçado) continuam editáveis com o status atual
   const legacyPending = item?.status === 'orcado'
@@ -121,7 +125,8 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
     if (!qtyValid) e.quantity = 'Quantidade deve ser maior que zero.'
     else if (Math.round(qty * 1000) / 1000 !== qty) e.quantity = 'Use no máximo 3 casas decimais.'
     if (form.unit_price === null || form.unit_price < 0) e.unit_price = 'Informe o valor unitário.'
-    if (bankDebit && !form.bank_account_id) e.bank_account_id = 'Selecione a conta debitada.'
+    if (bankRequired && !form.bank_account_id)
+      e.bank_account_id = bankDebit ? 'Selecione a conta debitada.' : 'Selecione o banco do pagamento.'
     if (form.status === 'comprado' && total <= 0 && !e.unit_price)
       e.unit_price = 'Item comprado precisa ter valor para abater no caixa.'
     setErrors(e)
@@ -137,7 +142,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
       subcategory: form.subcategory.trim() || null,
       payment_method: form.payment_method || null,
       // conta só é enviada quando usada (compatível com bancos sem a migration 0006)
-      ...(bankDebit || item?.bank_account_id ? { bank_account_id: bankDebit ? form.bank_account_id : null } : {}),
+      ...(bankShown || item?.bank_account_id ? { bank_account_id: bankShown ? form.bank_account_id || null : null } : {}),
       quantity: qty,
       unit_price: round2(form.unit_price!),
       status: form.status,
@@ -271,10 +276,10 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
           placeholder="—"
           options={payOptions.map((p) => ({ value: p, label: p }))}
         />
-        {bankDebit && (
+        {bankShown && (
           <BankAccountSelect
-            label="Banco debitado"
-            required
+            label={bankDebit ? 'Banco debitado' : 'Banco do pagamento'}
+            required={bankRequired}
             value={form.bank_account_id}
             error={errors.bank_account_id}
             hint="Conta de onde o valor saiu. Cadastre novas contas em Cadastros → Bancos."

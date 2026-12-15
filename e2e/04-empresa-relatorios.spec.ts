@@ -11,9 +11,10 @@ import type { Page } from '@playwright/test'
  * Contas a pagar
  *   P1 Materiais        3.000  comp 15/01  pago 15/01
  *   P2 Aluguel          1.500  comp 01/02  pago 01/03 por 1.450
- *   P3 Impostos s/vendas  800  comp 20/01  em aberto
- *   P4 IRPJ/CSLL          600  comp 10/03  pago 10/03
- *   P5 Juros e tarifas    100  comp 15/02  pago 15/02
+ *   P2 = Cto › Aluguel (plano de contas)
+ *   P3 Impostos (4.2)     800  comp 20/01  em aberto   -> Deduções
+ *   P4 IRPJ/CSLL          600  comp 10/03  pago 10/03  (categoria criada no teste, linha Impostos)
+ *   P5 Tarifas Bancárias  100  comp 15/02  pago 15/02
  * Lançamentos avulsos
  *   T1 entrada Vendas    700  20/03   (API)
  *   T2 saída Marketing   250  25/03   (criado pela UI no teste)
@@ -30,9 +31,16 @@ test.beforeAll(async () => {
   co = await createCompany()
   const { client } = await signedClient(co.email, co.password)
   const cat = async (n: string) => categoryId(client, n)
-  const [serv, rend, mat, alu, ded, irpj, juros, vendas] = await Promise.all(
-    ['Serviços', 'Rendimentos', 'Materiais', 'Aluguel', 'Impostos sobre vendas', 'IRPJ/CSLL', 'Juros e tarifas', 'Vendas'].map(cat),
+  const [serv, rend, mat, alu, ded, juros, vendas] = await Promise.all(
+    ['Serviços', 'Rendimentos', 'Materiais', 'Aluguel', 'Impostos', 'Tarifas Bancárias', 'Vendas'].map(cat),
   )
+  const ir = await client
+    .from('categories')
+    .insert({ company_id: co.companyId, name: 'IRPJ/CSLL', type: 'despesa', dre_group: 'impostos' })
+    .select('id')
+    .single()
+  expect(ir.error).toBeNull()
+  const irpj = ir.data!.id as string
   const r = await client.from('accounts_receivable').insert([
     { description: 'R1', category_id: serv, amount: 10000, competence_date: '2025-01-10', due_date: '2025-01-20', received_date: '2025-02-05' },
     { description: 'R2', category_id: serv, amount: 5000, competence_date: '2025-02-10', due_date: '2025-02-20' },
@@ -118,6 +126,8 @@ test.describe.serial('Relatórios da empresa', () => {
 
     // detalhamento por categoria
     await t.getByRole('button', { name: '(−) Despesas operacionais' }).click()
+    expect((await rowCells(t.getByRole('row', { name: /^Cto/ }))).slice(0, 5)).toEqual(['Cto', '—', '-R$ 1.500,00', '—', '-R$ 1.500,00'])
+    await t.getByRole('button', { name: 'Cto' }).click()
     expect((await rowCells(t.getByRole('row', { name: /^Aluguel/ }))).slice(0, 5)).toEqual(['Aluguel', '—', '-R$ 1.500,00', '—', '-R$ 1.500,00'])
     expect((await rowCells(t.getByRole('row', { name: /^Marketing/ }))).slice(0, 5)).toEqual(['Marketing', '—', '—', '-R$ 250,00', '-R$ 250,00'])
   })

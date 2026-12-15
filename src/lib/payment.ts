@@ -21,3 +21,11 @@ export function bankLabel(account: { name: string; bank_name?: string | null } |
   const bank = account.bank_name?.trim()
   return bank && norm(bank) !== norm(account.name) ? `${account.name} · ${bank}` : account.name
 }
+
+/**
+ * Forma de pagamento que sai de/entra em um banco: toda forma escolhida, menos dinheiro em espécie.
+ * Com uma dessas formas o banco é pedido (e obrigatório quando a empresa tem contas cadastradas).
+ */
+export function needsBank(method: string | null | undefined): boolean {
+  return !!method && norm(method) !== 'dinheiro'
+}

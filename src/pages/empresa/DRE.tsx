@@ -76,11 +76,21 @@ const LINES: DreLine[] = [
   { key: 'rliq', label: '= Resultado líquido', kind: 'result', value: (s) => v(s, 'resultado_liquido'), strong: true },
 ]
 
-interface CatLine {
-  name: string
-  sign: 1 | -1
+interface Amounts {
   byMonth: Map<string, number>
   total: number
+}
+
+interface CatLine extends Amounts {
+  name: string
+  sign: 1 | -1
+  /** subcategorias do plano de contas (vazio quando a categoria não tem) */
+  subs: ({ name: string } & Amounts)[]
+}
+
+interface CatAgg extends Amounts {
+  order: string
+  subs: Map<string, Amounts>
 }
 
 const monthKey = (m: string) => String(m).slice(0, 10)
@@ -108,15 +118,29 @@ export default function DRE() {
   const totalsRow = useMemo(() => sumSummary(summary.data ?? []), [summary.data])
   const prevTotals = useMemo(() => sumSummary(prevSummary.data ?? []), [prevSummary.data])
 
-  // categorias por grupo
+  // categorias (e subcategorias) por grupo da DRE
   const categoriesByGroup = useMemo(() => {
-    const map = new Map<DreGroup, Map<string, { byMonth: Map<string, number>; total: number }>>()
+    const add = (a: Amounts, m: string, val: number) => {
+      a.byMonth.set(m, (a.byMonth.get(m) ?? 0) + val)
+      a.total += val
+    }
+    const map = new Map<DreGroup, Map<string, CatAgg>>()
     for (const r of (detail.data ?? []) as DreRow[]) {
-      const g = map.get(r.dre_group) ?? new Map()
-      const c = g.get(r.category_name) ?? { byMonth: new Map<string, number>(), total: 0 }
+      const g = map.get(r.dre_group) ?? new Map<string, CatAgg>()
+      const c = g.get(r.category_name) ?? {
+        byMonth: new Map<string, number>(),
+        total: 0,
+        order: r.category_order ?? '',
+        subs: new Map<string, Amounts>(),
+      }
       const m = monthKey(r.month)
-      c.byMonth.set(m, (c.byMonth.get(m) ?? 0) + num(r.total))
-      c.total += num(r.total)
+      const val = num(r.total)
+      add(c, m, val)
+      if (r.subcategory_name) {
+        const sub = c.subs.get(r.subcategory_name) ?? { byMonth: new Map<string, number>(), total: 0 }
+        add(sub, m, val)
+        c.subs.set(r.subcategory_name, sub)
+      }
       g.set(r.category_name, c)
       map.set(r.dre_group, g)
     }
@@ -128,8 +152,21 @@ export default function DRE() {
     for (const { group, sign } of line.groups ?? []) {
       const g = categoriesByGroup.get(group)
       if (!g) continue
-      const entries = [...g.entries()].sort((a, b) => b[1].total - a[1].total)
-      for (const [name, c] of entries) out.push({ name, sign, byMonth: c.byMonth, total: c.total })
+      // plano de contas na ordem do código (1 Operacionais, 2 ...); categorias soltas pelo valor
+      const entries = [...g.entries()].sort(
+        (a, b) => a[1].order.localeCompare(b[1].order) || b[1].total - a[1].total,
+      )
+      for (const [name, c] of entries) {
+        const subs = [...c.subs.entries()].map(([n, a]) => ({ name: n, ...a }))
+        // valor lançado direto na categoria (sem subcategoria) aparece como "Outros"
+        const direct = c.total - subs.reduce((t, x) => t + x.total, 0)
+        if (subs.length && Math.abs(direct) >= 0.005) {
+          const byMonth = new Map(c.byMonth)
+          for (const x of subs) for (const [m, val] of x.byMonth) byMonth.set(m, (byMonth.get(m) ?? 0) - val)
+          subs.push({ name: 'Sem subcategoria', byMonth, total: direct })
+        }
+        out.push({ name, sign, byMonth: c.byMonth, total: c.total, subs })
+      }
     }
     return out
   }
@@ -206,14 +243,23 @@ export default function DRE() {
       <Card>
         <CardHeader
           title="Demonstrativo"
-          subtitle={`${period.label} · clique nos grupos para ver as categorias`}
+          subtitle={`${period.label} · clique nos grupos para ver as categorias e subcategorias`}
           actions={
             hasData && (
               <button
                 type="button"
                 className="text-xs font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
                 onClick={() =>
-                  setExpanded((s) => (s.size ? new Set() : new Set(LINES.filter((l) => l.groups).map((l) => l.key))))
+                  setExpanded((s) =>
+                    s.size
+                      ? new Set()
+                      : new Set(
+                          LINES.filter((l) => l.groups).flatMap((l) => [
+                            l.key,
+                            ...catLinesFor(l).map((c) => `${l.key}:${c.sign}:${c.name}`),
+                          ]),
+                        ),
+                  )
                 }
               >
                 {expanded.size ? 'Recolher tudo' : 'Expandir tudo'}
@@ -295,20 +341,56 @@ export default function DRE() {
                         </td>
                       </tr>
                       {isOpen &&
-                        cats.map((c) => (
-                          <tr key={`${line.key}-${c.sign}-${c.name}`} className="border-b border-line/60 text-[13px]">
-                            <td className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-10 pr-3 text-muted">
-                              {c.name}
-                            </td>
-                            {months.map((m) => (
-                              <ValueCell key={m} value={c.sign * (c.byMonth.get(m) ?? 0)} muted small />
-                            ))}
-                            <ValueCell value={c.sign * c.total} muted small />
-                            <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted">
-                              {rb ? formatPercent((c.sign * c.total) / rb) : '—'}
-                            </td>
-                          </tr>
-                        ))}
+                        cats.map((c) => {
+                          const catKey = `${line.key}:${c.sign}:${c.name}`
+                          const catOpen = expanded.has(catKey)
+                          return (
+                            <Fragment key={catKey}>
+                              <tr className="border-b border-line/60 text-[13px]">
+                                <td className="sticky left-0 z-10 whitespace-nowrap bg-card py-2 pl-10 pr-3 text-muted">
+                                  {c.subs.length ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggle(catKey)}
+                                      aria-expanded={catOpen}
+                                      className="-ml-5 inline-flex items-center gap-1 text-left text-fg/90 hover:text-white"
+                                    >
+                                      <ChevronRight
+                                        size={13}
+                                        className={cn('text-muted transition-transform', catOpen && 'rotate-90')}
+                                      />
+                                      {c.name}
+                                    </button>
+                                  ) : (
+                                    c.name
+                                  )}
+                                </td>
+                                {months.map((m) => (
+                                  <ValueCell key={m} value={c.sign * (c.byMonth.get(m) ?? 0)} muted small />
+                                ))}
+                                <ValueCell value={c.sign * c.total} muted small />
+                                <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted">
+                                  {rb ? formatPercent((c.sign * c.total) / rb) : '—'}
+                                </td>
+                              </tr>
+                              {catOpen &&
+                                c.subs.map((sub) => (
+                                  <tr key={`${catKey}:${sub.name}`} className="border-b border-line/40 text-[12px]">
+                                    <td className="sticky left-0 z-10 whitespace-nowrap bg-card py-1.5 pl-16 pr-3 text-muted">
+                                      {sub.name}
+                                    </td>
+                                    {months.map((m) => (
+                                      <ValueCell key={m} value={c.sign * (sub.byMonth.get(m) ?? 0)} muted small />
+                                    ))}
+                                    <ValueCell value={c.sign * sub.total} muted small />
+                                    <td className="whitespace-nowrap px-3 py-1.5 text-right text-xs tabular-nums text-muted">
+                                      {rb ? formatPercent((c.sign * sub.total) / rb) : '—'}
+                                    </td>
+                                  </tr>
+                                ))}
+                            </Fragment>
+                          )
+                        })}
                     </Fragment>
                   )
                 })}

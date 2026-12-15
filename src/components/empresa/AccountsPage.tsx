@@ -33,15 +33,16 @@ import { formatBRL, formatDate, parseISODate, todayISO } from '@/lib/format'
 import { ALL_START, presetPeriod, toMonthKey, usePeriod } from '@/hooks/usePeriod'
 import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
 import { formUnitDefault, unitEq, useBusinessUnit } from '@/hooks/useBusinessUnit'
-import type { Client } from '@/lib/types'
-import { bankLabel, isBankDebit } from '@/lib/payment'
+import type { Category, Client } from '@/lib/types'
+import { bankLabel, isBankDebit, needsBank } from '@/lib/payment'
 import { BusinessUnitSwitcher } from './BusinessUnitSwitcher'
 import {
   BankAccountSelect,
   BusinessUnitSelect,
+  CategoryFilterOptions,
+  CategoryPicker,
   CostCenterSelect,
   PartyCombobox,
-  SubcategoryInput,
   UnitName,
   useBankAccounts,
   useCostCenters,
@@ -165,7 +166,11 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       if (status === 'hoje' && !(open && d.venceHoje)) return false
       if (status === 'proximos' && !(open && d.proximos7)) return false
       if (status === 'liquidado' && r.status !== cfg.settledStatus) return false
-      if (categoryFilter === '__none' ? r.category_id !== null : categoryFilter && r.category_id !== categoryFilter)
+      if (
+        categoryFilter === '__none'
+          ? r.category_id !== null
+          : categoryFilter && r.category_id !== categoryFilter && categories.tree.rootOf(r.category_id)?.id !== categoryFilter
+      )
         return false
       if (costCenterFilter === '__none' ? r.cost_center_id !== null : costCenterFilter && r.cost_center_id !== costCenterFilter)
         return false
@@ -317,11 +322,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
             <option value="">Categorias</option>
-            {categories.data.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            <CategoryFilterOptions categories={categories.data} />
             <option value="__none">Sem categoria</option>
           </Select>
           {hasFilters && (
@@ -453,7 +454,9 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                         )}
                       </TD>
                       <TD className="whitespace-nowrap">
-                        {r.category_name ?? <span className="text-muted">Sem categoria</span>}
+                        {(categories.tree.rootOf(r.category_id)?.name ?? r.category_name) || (
+                          <span className="text-muted">Sem categoria</span>
+                        )}
                         {r.subcategory && <p className="text-xs text-muted">{r.subcategory}</p>}
                       </TD>
                       <TD numeric className="font-medium">
@@ -633,6 +636,34 @@ export function DueStatus({ status, venceHoje, diasAtraso }: { status: string; v
   return <StatusBadge status={status} />
 }
 
+/** Banco do pagamento/recebimento: rótulo, obrigatoriedade e mensagem conforme a forma escolhida. */
+function useBankField(kind: AccountsKind, method: string) {
+  const banks = useBankAccounts()
+  const hasBanks = banks.all.some((a) => a.active)
+  const debit = isBankDebit(method)
+  const required = needsBank(method) && hasBanks
+  const label = !method
+    ? 'Conta bancária'
+    : debit
+      ? kind === 'pagar'
+        ? 'Banco debitado'
+        : 'Banco creditado'
+      : kind === 'pagar'
+        ? 'Banco do pagamento'
+        : 'Banco do recebimento'
+  const message = debit
+    ? 'Selecione o banco debitado.'
+    : kind === 'pagar'
+      ? 'Selecione o banco do pagamento.'
+      : 'Selecione o banco do recebimento.'
+  const hint = needsBank(method)
+    ? hasBanks
+      ? 'Conta de onde o valor saiu/entrou. Cadastre novas contas em Cadastros → Bancos.'
+      : 'Nenhum banco cadastrado — cadastre em Cadastros → Bancos.'
+    : undefined
+  return { required, label, message, hint }
+}
+
 // ---------------------------------------------------------------------------
 // Modal de criação/edição
 // ---------------------------------------------------------------------------
@@ -670,7 +701,7 @@ export function AccountFormModal({
 }: {
   kind: AccountsKind
   row: AccountRow | null
-  categories: { id: string; name: string }[]
+  categories: Category[]
   clients: Pick<Client, 'id' | 'name' | 'active'>[]
   subcategorySuggestions?: string[]
   /** valores iniciais para um novo lançamento (ex.: criado a partir de uma linha do extrato) */
@@ -705,6 +736,7 @@ export function AccountFormModal({
   }
   const unitRequired = bu.hasUnits
   const hasSubcategory = SUBCATEGORY_ON_ACCOUNTS
+  const bankField = useBankField(kind, form.payment_method)
 
   const companyId = useActiveCompanyId()
   const mut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
@@ -729,7 +761,7 @@ export function AccountFormModal({
     if (!DATE_RE.test(form.competence_date)) e.competence_date = 'Informe a data de competência.'
     if (!DATE_RE.test(form.due_date)) e.due_date = 'Informe a data de vencimento.'
     if (unitRequired && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade.'
-    if (isBankDebit(form.payment_method) && !form.bank_account_id) e.bank_account_id = 'Selecione o banco debitado.'
+    if (bankField.required && !form.bank_account_id) e.bank_account_id = bankField.message
     return e
   }
 
@@ -813,20 +845,16 @@ export function AccountFormModal({
           error={errors.business_unit_id}
           onChange={(id) => set('business_unit_id', id)}
         />
-        <Select
-          label="Categoria"
+        <CategoryPicker
+          categories={categories}
           value={form.category_id}
-          onChange={(e) => set('category_id', e.target.value)}
-          placeholder="Sem categoria"
-          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          onChange={(id) => set('category_id', id)}
+          freeSubcategory={
+            hasSubcategory
+              ? { value: form.subcategory, onChange: (v) => set('subcategory', v), suggestions: subcategorySuggestions }
+              : undefined
+          }
         />
-        {hasSubcategory && (
-          <SubcategoryInput
-            value={form.subcategory}
-            onChange={(v) => set('subcategory', v)}
-            suggestions={subcategorySuggestions}
-          />
-        )}
         <CostCenterSelect
           value={form.cost_center_id}
           hint={kind === 'pagar' ? 'Obras: custo da empresa alocado na obra (não abate o caixa da obra).' : undefined}
@@ -892,10 +920,10 @@ export function AccountFormModal({
           )}
         </Select>
         <BankAccountSelect
-          label={isBankDebit(form.payment_method) ? (kind === 'pagar' ? 'Banco debitado' : 'Banco creditado') : 'Conta bancária'}
-          required={isBankDebit(form.payment_method)}
+          label={bankField.label}
+          required={bankField.required}
           error={errors.bank_account_id}
-          hint={isBankDebit(form.payment_method) ? 'Cadastre novas contas em Cadastros → Bancos.' : undefined}
+          hint={bankField.hint}
           value={form.bank_account_id}
           onChange={(id) => set('bank_account_id', id)}
         />
@@ -934,6 +962,7 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
   const [method, setMethod] = useState(row.payment_method ?? '')
   const [bankAccountId, setBankAccountId] = useState(row.bank_account_id ?? '')
   const [errors, setErrors] = useState<{ date?: string; amount?: string; bank?: string }>({})
+  const bankField = useBankField(kind, method)
 
   const mut = useInvalidatingMutation(async () => {
     return unwrap(
@@ -956,7 +985,7 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
     if (!DATE_RE.test(date)) e.date = 'Informe a data.'
     else if (date > todayISO()) e.date = 'A data não pode ser futura.'
     if (amount === null || !(amount > 0)) e.amount = 'O valor deve ser maior que zero.'
-    if (isBankDebit(method) && !bankAccountId) e.bank = 'Selecione o banco debitado.'
+    if (bankField.required && !bankAccountId) e.bank = bankField.message
     setErrors(e)
     if (Object.keys(e).length) return
     try {
@@ -1035,8 +1064,9 @@ export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: A
           )}
         />
         <BankAccountSelect
-          label={kind === 'pagar' ? 'Conta de saída' : 'Conta de entrada'}
-          required={isBankDebit(method)}
+          label={method ? bankField.label : kind === 'pagar' ? 'Conta de saída' : 'Conta de entrada'}
+          required={bankField.required}
+          hint={bankField.hint}
           error={errors.bank}
           value={bankAccountId}
           onChange={(id) => {

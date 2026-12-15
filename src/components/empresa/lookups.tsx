@@ -9,7 +9,8 @@ import {
   useParties as useCadParties,
 } from '@/components/cadastros/queries'
 import { useBusinessUnit, useBusinessUnitsQuery } from '@/hooks/useBusinessUnit'
-import type { BankAccount, CostCenter, Party, PartyType } from '@/lib/types'
+import { buildCategoryTree } from '@/lib/categories'
+import type { BankAccount, Category, CostCenter, Party, PartyType } from '@/lib/types'
 
 /**
  * Cadastros auxiliares da V2 (centros de custo, cadastros, contas bancárias) e os campos
@@ -244,3 +245,83 @@ export function UnitName({ id }: { id: string | null | undefined }) {
   )
 }
 
+
+/**
+ * Categoria + subcategoria do plano de contas. O valor é o id da subcategoria (ou da categoria,
+ * quando ela não tem subcategorias / nenhuma foi escolhida). Categorias sem subcategorias
+ * (ex.: Materiais, receitas) mostram o campo de subcategoria em texto livre, se `freeSubcategory`.
+ */
+export function CategoryPicker({
+  categories,
+  value,
+  onChange,
+  freeSubcategory,
+  categoryHint,
+  className,
+}: {
+  categories: Category[]
+  value: string
+  onChange: (id: string) => void
+  freeSubcategory?: { value: string; onChange: (v: string) => void; suggestions: string[] }
+  categoryHint?: string
+  className?: string
+}) {
+  const visible = useMemo(() => categories.filter((c) => c.active !== false || c.id === value), [categories, value])
+  const tree = useMemo(() => buildCategoryTree(visible), [visible])
+  const root = tree.rootOf(value)
+  const group = root ? tree.groups.find((g) => g.category.id === root.id) : undefined
+  const childId = value && root && value !== root.id ? value : ''
+  return (
+    <>
+      <Select
+        label="Categoria"
+        containerClassName={className}
+        value={root?.id ?? ''}
+        hint={categoryHint}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Sem categoria"
+        options={tree.groups.map((g) => ({ value: g.category.id, label: g.category.name }))}
+      />
+      {group && group.children.length > 0 ? (
+        <Select
+          label="Subcategoria"
+          value={childId}
+          onChange={(e) => onChange(e.target.value || group.category.id)}
+          placeholder="Selecione a subcategoria"
+          options={group.children.map((c) => ({ value: c.id, label: c.name }))}
+        />
+      ) : freeSubcategory ? (
+        <SubcategoryInput
+          value={freeSubcategory.value}
+          onChange={freeSubcategory.onChange}
+          suggestions={freeSubcategory.suggestions}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Filtro de categoria para listas: categorias com as subcategorias indentadas. */
+export function CategoryFilterOptions({ categories }: { categories: Category[] }) {
+  const tree = useMemo(() => buildCategoryTree(categories), [categories])
+  return (
+    <>
+      {tree.groups.map((g) =>
+        g.children.length ? (
+          <optgroup key={g.category.id} label={g.category.name}>
+            <option value={g.category.id}>{`${g.category.name} (todas)`}</option>
+            {g.children.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          <option key={g.category.id} value={g.category.id}>
+            {g.category.name}
+          </option>
+        ),
+      )}
+    </>
+  )
+}

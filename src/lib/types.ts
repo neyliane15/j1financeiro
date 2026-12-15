@@ -83,6 +83,12 @@ export interface Category {
   type: CategoryType
   dre_group: DreGroup
   created_at: Timestamp
+  /** 0007: subcategoria (2º nível do plano de contas) */
+  parent_id?: UUID | null
+  /** 0007: código do plano ("1", "1.1"...) */
+  code?: string | null
+  sort_order?: number
+  active?: boolean
 }
 
 export interface AccountPayable {
@@ -258,6 +264,20 @@ export interface DreRow {
   dre_group: DreGroup
   category_name: string
   total: number
+  /** 0007: subcategoria do plano de contas (null = lançamento direto na categoria) */
+  subcategory_name?: string | null
+  /** 0007: chave de ordenação da categoria */
+  category_order?: string | null
+}
+
+/** 0007: fluxo de caixa realizado por categoria/subcategoria */
+export interface CashFlowCategoryRow {
+  month: ISODate
+  tipo: 'entrada' | 'saida'
+  category_name: string
+  subcategory_name: string | null
+  category_order: string
+  total: number
 }
 
 export interface DreSummaryRow {
@@ -303,6 +323,7 @@ export interface CompanyDashboard {
 
 export type RpcName =
   | 'rpc_cash_flow'
+  | 'rpc_cash_flow_by_category'
   | 'rpc_cash_flow_projection'
   | 'rpc_dre'
   | 'rpc_dre_summary'
@@ -313,6 +334,7 @@ export interface RpcReturns {
   rpc_cash_flow: CashFlowRow[]
   rpc_cash_flow_projection: CashFlowProjectionRow[]
   rpc_dre: DreRow[]
+  rpc_cash_flow_by_category: CashFlowCategoryRow[]
   rpc_dre_summary: DreSummaryRow[]
   rpc_dre_vs_cash: DreVsCashRow[]
   rpc_company_dashboard: CompanyDashboard
@@ -322,6 +344,7 @@ export interface RpcArgs {
   rpc_cash_flow: ReportParams
   rpc_cash_flow_projection: ReportParams
   rpc_dre: ReportParams
+  rpc_cash_flow_by_category: ReportParams
   rpc_dre_summary: ReportParams
   rpc_dre_vs_cash: ReportParams
   rpc_company_dashboard: { p_company_id?: UUID | null; p_business_unit_id?: UUID | null }
