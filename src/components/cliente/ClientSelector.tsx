@@ -20,7 +20,7 @@ export function ClientSelector({ clients, currentId, section }: ClientSelectorPr
     [clients],
   )
   return (
-    <label className="relative inline-flex h-10 min-w-0 max-w-full items-center rounded-full border border-edge bg-card pl-4 pr-10 text-sm text-fg transition-colors focus-within:border-orange hover:bg-hover">
+    <label className="relative inline-flex h-10 min-w-0 max-w-full items-center rounded-full border border-edge bg-card pl-4 pr-10 text-sm text-fg transition-colors focus-within:border-brand hover:bg-hover">
       <Users size={15} className="mr-2 shrink-0 text-muted" aria-hidden="true" />
       <span className="sr-only">Cliente</span>
       <select

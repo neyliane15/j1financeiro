@@ -18,7 +18,7 @@ const variants: Record<CardVariant, string> = {
   default: 'bg-card border border-line text-fg rounded-card',
   dark: 'bg-card border border-line text-fg rounded-card',
   subtle: 'bg-subtle text-fg rounded-sub',
-  accent: 'bg-orange text-white rounded-card',
+  accent: 'bg-brand text-white rounded-card',
   light: 'bg-white text-ink rounded-card',
   white: 'bg-white text-ink rounded-card',
 }
@@ -55,12 +55,12 @@ export function CardHeader({ title, subtitle, actions, className }: CardHeaderPr
 export interface StatLabelProps {
   children: ReactNode
   /** cor do traço vertical antes do rótulo */
-  tone?: 'orange' | 'green' | 'yellow' | 'white' | 'red'
+  tone?: 'brand' | 'green' | 'yellow' | 'white' | 'red'
   className?: string
 }
 
 const toneBar = {
-  orange: 'bg-orange',
+  brand: 'bg-brand',
   green: 'bg-positive',
   yellow: 'bg-yellow',
   white: 'bg-white',
@@ -68,7 +68,7 @@ const toneBar = {
 }
 
 /** Rótulo de mini-KPI com traço vertical colorido (ex.: "| Stocks"). */
-export function StatLabel({ children, tone = 'orange', className }: StatLabelProps) {
+export function StatLabel({ children, tone = 'brand', className }: StatLabelProps) {
   return (
     <span className={cn('inline-flex items-center gap-2 text-xs text-muted', className)}>
       <span className={cn('h-3 w-[2px] rounded-full', toneBar[tone])} />

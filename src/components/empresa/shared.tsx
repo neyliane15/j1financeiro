@@ -208,20 +208,20 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
 export function MiniStat({
   label,
   value,
-  tone = 'orange',
+  tone = 'brand',
   hint,
   loading,
   valueClassName,
 }: {
   label: ReactNode
   value: ReactNode
-  tone?: 'orange' | 'green' | 'yellow' | 'white' | 'red'
+  tone?: 'brand' | 'green' | 'yellow' | 'white' | 'red'
   hint?: ReactNode
   loading?: boolean
   valueClassName?: string
 }) {
   const bar = {
-    orange: 'bg-orange',
+    brand: 'bg-brand',
     green: 'bg-positive',
     yellow: 'bg-yellow',
     white: 'bg-white',
@@ -269,7 +269,7 @@ export function IconLink({ to, label, icon, className }: { to: string; label: st
       title={label}
       className={cn(
         'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-edge text-fg transition-colors hover:bg-hover',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
         className,
       )}
     >

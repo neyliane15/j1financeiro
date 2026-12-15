@@ -131,7 +131,7 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
       <form id="cash-entry-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <span className="text-xs font-medium text-muted">
-            Tipo<span className="ml-0.5 text-orange">*</span>
+            Tipo<span className="ml-0.5 text-brand">*</span>
           </span>
           <SegmentedControl<CashType>
             label="Tipo do lançamento"

@@ -18,7 +18,7 @@ export function Field({ label, error, hint, htmlFor, required, className, childr
       {label && (
         <label htmlFor={htmlFor} className="text-xs font-medium text-muted">
           {label}
-          {required && <span className="ml-0.5 text-orange">*</span>}
+          {required && <span className="ml-0.5 text-brand">*</span>}
         </label>
       )}
       {children}
@@ -34,7 +34,7 @@ export function Field({ label, error, hint, htmlFor, required, className, childr
 export const controlClass = (error?: string | null) =>
   cn(
     'w-full rounded-field border bg-subtle px-4 text-sm text-fg placeholder:text-muted/70 transition',
-    'focus:outline-none focus:border-orange focus:ring-1 focus:ring-orange/40',
+    'focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand/40',
     'disabled:opacity-60',
     error ? 'border-negative' : 'border-edge',
   )

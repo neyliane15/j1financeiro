@@ -11,7 +11,7 @@ export interface HatchBarProps {
 }
 
 /** Barra horizontal sobre trilho hachurado (estilo "Allocation Performance"). */
-export function HatchBar({ percent, fillClassName = 'bg-orange', label, value, className }: HatchBarProps) {
+export function HatchBar({ percent, fillClassName = 'bg-brand', label, value, className }: HatchBarProps) {
   const p = Math.max(0, Math.min(100, percent))
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>

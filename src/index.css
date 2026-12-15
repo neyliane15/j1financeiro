@@ -11,7 +11,7 @@
     font-feature-settings: 'cv11', 'ss01';
   }
   ::selection {
-    @apply bg-orange text-white;
+    @apply bg-brand text-white;
   }
   input[type='date']::-webkit-calendar-picker-indicator,
   input[type='month']::-webkit-calendar-picker-indicator {

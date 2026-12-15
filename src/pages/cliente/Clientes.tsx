@@ -283,7 +283,7 @@ function ClientCard({ client: c, onEdit, onDelete }: { client: ClientView; onEdi
 
       <div className="rounded-sub bg-subtle p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <StatLabel tone="orange">Orçado x comprado</StatLabel>
+          <StatLabel tone="brand">Orçado x comprado</StatLabel>
           <span className="text-xs text-muted">
             <span className="font-semibold tabular-nums text-fg">{c.total_orcado > 0 ? formatPercent(consumed / 100) : '—'}</span>{' '}
             consumido
@@ -300,7 +300,7 @@ function ClientCard({ client: c, onEdit, onDelete }: { client: ClientView; onEdi
             label="Comprado"
             value={formatBRL(c.total_comprado)}
             percent={(c.total_comprado / max) * 100}
-            fillClassName="bg-orange"
+            fillClassName="bg-brand"
           />
         </div>
       </div>
@@ -309,14 +309,14 @@ function ClientCard({ client: c, onEdit, onDelete }: { client: ClientView; onEdi
         <Link
           to={`/cliente/${c.id}/caixa`}
           onClick={() => rememberClient(c.id)}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white text-sm font-medium text-ink transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white text-sm font-medium text-ink transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
         >
           <Wallet size={15} /> Caixa
         </Link>
         <Link
           to={`/cliente/${c.id}/orcamento`}
           onClick={() => rememberClient(c.id)}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-edge text-sm font-medium text-fg transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-edge text-sm font-medium text-fg transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
         >
           <ClipboardList size={15} /> Orçamento
         </Link>

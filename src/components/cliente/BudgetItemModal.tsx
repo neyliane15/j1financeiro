@@ -167,7 +167,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
       <form id="budget-item-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <span className="text-xs font-medium text-muted">
-            Status<span className="ml-0.5 text-orange">*</span>
+            Status<span className="ml-0.5 text-brand">*</span>
           </span>
           <SegmentedControl<BudgetStatus>
             label="Status do item"
@@ -176,13 +176,13 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
             value={form.status}
             onChange={(v) => set('status', v)}
             options={[
-              { value: 'comprado', label: 'Comprado', activeClassName: 'bg-orange text-white' },
+              { value: 'comprado', label: 'Comprado', activeClassName: 'bg-brand text-white' },
               { value: 'orcado', label: 'Orçado', activeClassName: 'bg-white text-ink' },
               { value: 'cancelado', label: 'Cancelado', activeClassName: 'bg-white/15 text-fg line-through' },
             ]}
           />
-          <p className="mt-1 flex items-start gap-2 rounded-sub border border-orange/30 bg-orange-soft px-3 py-2 text-xs text-fg">
-            <Info size={14} className="mt-0.5 shrink-0 text-orange" aria-hidden="true" />
+          <p className="mt-1 flex items-start gap-2 rounded-sub border border-brand/30 bg-brand-soft px-3 py-2 text-xs text-fg">
+            <Info size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
             <span>
               Itens <strong>Comprado</strong> abatem automaticamente no caixa do cliente (uma saída é criada e mantida em
               sincronia). Itens <strong>Orçado</strong> ou <strong>Cancelado</strong> não afetam o caixa.

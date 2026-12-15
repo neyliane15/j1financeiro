@@ -132,8 +132,8 @@ export default function FluxoCaixa() {
               items={[
                 { label: 'Entradas', color: CHART_COLORS.white },
                 ...(projected ? [{ label: 'Entradas previstas', color: 'rgba(255,255,255,.35)' }] : []),
-                { label: 'Saídas', color: CHART_COLORS.orange },
-                ...(projected ? [{ label: 'Saídas previstas', color: 'rgba(238,75,31,.4)' }] : []),
+                { label: 'Saídas', color: CHART_COLORS.red },
+                ...(projected ? [{ label: 'Saídas previstas', color: 'rgba(255,90,78,.4)' }] : []),
                 { label: 'Saldo acumulado (eixo direito)', color: CHART_COLORS.yellow, line: true },
               ]}
             />
@@ -173,9 +173,9 @@ export default function FluxoCaixa() {
                 {projected && (
                   <Bar yAxisId="v" dataKey="entradas_previstas" stackId="e" fill="rgba(255,255,255,.35)" radius={[8, 8, 0, 0]} maxBarSize={28} />
                 )}
-                <Bar yAxisId="v" dataKey="saidas" stackId="s" fill={CHART_COLORS.orange} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
+                <Bar yAxisId="v" dataKey="saidas" stackId="s" fill={CHART_COLORS.red} radius={projected ? 0 : [8, 8, 0, 0]} maxBarSize={28} />
                 {projected && (
-                  <Bar yAxisId="v" dataKey="saidas_previstas" stackId="s" fill="rgba(238,75,31,.4)" radius={[8, 8, 0, 0]} maxBarSize={28} />
+                  <Bar yAxisId="v" dataKey="saidas_previstas" stackId="s" fill="rgba(255,90,78,.4)" radius={[8, 8, 0, 0]} maxBarSize={28} />
                 )}
                 <Line
                   yAxisId="acc"
@@ -292,7 +292,7 @@ function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
           onClick={() => onChange(o.v)}
           className={cn(
             'h-7 rounded-full px-3.5 text-xs font-medium transition-colors',
-            value === o.v ? 'bg-orange text-white' : 'text-muted hover:text-fg',
+            value === o.v ? 'bg-brand text-white' : 'text-muted hover:text-fg',
           )}
         >
           {o.label}
@@ -506,7 +506,7 @@ function TxModal({ row, onClose }: { row: TxRow | null; onClose: () => void }) {
       <form id="tx-form" noValidate onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <fieldset className="sm:col-span-2">
           <legend className="mb-1.5 text-xs font-medium text-muted">
-            Tipo<span className="ml-0.5 text-orange">*</span>
+            Tipo<span className="ml-0.5 text-brand">*</span>
           </legend>
           <div className="grid grid-cols-2 gap-2">
             {(['entrada', 'saida'] as CashType[]).map((t) => (

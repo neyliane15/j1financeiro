@@ -18,7 +18,7 @@ export default {
         fg: '#F5F5F5', // texto principal
         muted: '#8A8A8E', // texto secundário
         ink: '#0B0B0C', // texto escuro sobre pílulas claras
-        orange: { DEFAULT: '#EE4B1F', dark: '#D43F15', soft: 'rgba(238,75,31,0.15)' },
+        brand: { DEFAULT: '#009D71', dark: '#008560', soft: 'rgba(0,157,113,0.18)' },
         yellow: { DEFAULT: '#FFC72C', soft: 'rgba(255,199,44,0.15)' },
         positive: { DEFAULT: '#3DDC84', soft: 'rgba(61,220,132,0.15)' },
         negative: { DEFAULT: '#FF5A4E', soft: 'rgba(255,90,78,0.15)' },

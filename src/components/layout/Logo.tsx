@@ -14,7 +14,7 @@ export function LogoMark({ size = 28, className }: { size?: number; className?: 
       aria-hidden="true"
       className={className}
     >
-      <rect width="32" height="32" rx="10" fill="#EE4B1F" />
+      <rect width="32" height="32" rx="10" fill="#009D71" />
       <circle cx="16" cy="5.6" r="1.6" stroke="#FFFFFF" strokeWidth="1.4" />
       <path d="M16 7.2v4.3" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
       <path d="M10.5 11.5h11v4.2L16 27l-5.5-11.3z" fill="#FFFFFF" />
@@ -36,7 +36,7 @@ export function Logo({ className, compact }: { className?: string; compact?: boo
       <LogoMark size={28} />
       {!compact && (
         <span className="text-[16px] font-semibold tracking-tight">
-          Prumo<span className="text-orange">.</span>
+          Prumo<span className="text-brand">.</span>
         </span>
       )}
     </span>

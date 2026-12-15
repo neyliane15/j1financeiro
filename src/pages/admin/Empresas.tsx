@@ -281,13 +281,13 @@ export default function Empresas() {
                     onClick={() => toggleExpand(c.id)}
                     aria-expanded={open}
                     aria-controls={`users-${c.id}`}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-sub text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-sub text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
                         'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
-                        c.active ? 'bg-orange text-white' : 'border border-edge bg-subtle text-muted',
+                        c.active ? 'bg-brand text-white' : 'border border-edge bg-subtle text-muted',
                       )}
                     >
                       {initials(c.name)}

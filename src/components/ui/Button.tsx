@@ -19,7 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-orange text-white hover:bg-orange-dark',
+  primary: 'bg-brand text-white hover:bg-brand-dark',
   light: 'bg-white text-ink hover:bg-white/90',
   outline: 'border border-edge bg-transparent text-fg hover:bg-hover',
   dark: 'border border-edge bg-subtle text-fg hover:bg-hover',
@@ -46,7 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-full font-medium transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
         'disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],

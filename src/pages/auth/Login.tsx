@@ -46,11 +46,11 @@ function DecorChart() {
 function ShowcasePanel() {
   return (
     <div className="relative hidden flex-col overflow-hidden rounded-frame border border-edge bg-frame p-8 lg:flex xl:p-10">
-      <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-orange/20 blur-3xl" />
+      <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-brand/20 blur-3xl" />
       <Logo className="self-start" />
       <div className="mt-10 max-w-md">
         <h2 className="text-4xl font-semibold leading-[1.1] tracking-tight">
-          Finanças da empresa e das obras, <span className="text-orange">num só lugar.</span>
+          Finanças da empresa e das obras, <span className="text-brand">num só lugar.</span>
         </h2>
         <p className="mt-4 text-muted">
           Contas a pagar e receber, fluxo de caixa, DRE e o caixa de cada cliente — com orçamento que abate o saldo
@@ -60,7 +60,7 @@ function ShowcasePanel() {
 
       <div className="mt-auto grid grid-cols-5 gap-4 pt-10">
         {/* Card laranja */}
-        <div className="col-span-3 flex flex-col rounded-card bg-orange p-5">
+        <div className="col-span-3 flex flex-col rounded-card bg-brand p-5">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs text-white/80">Saldo em caixa</p>
@@ -94,7 +94,7 @@ function ShowcasePanel() {
         <div className="col-span-5 grid grid-cols-4 gap-3 rounded-card border border-line bg-card p-4">
           {[
             { l: 'A receber', v: 'R$ 4.815,25', t: 'green' as const },
-            { l: 'A pagar', v: 'R$ 2.145,15', t: 'orange' as const },
+            { l: 'A pagar', v: 'R$ 2.145,15', t: 'red' as const },
             { l: 'Obras ativas', v: '12', t: 'yellow' as const },
             { l: 'Resultado', v: 'R$ 1.215,49', t: 'green' as const },
           ].map((k) => (

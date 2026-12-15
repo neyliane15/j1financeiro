@@ -86,7 +86,7 @@ export function CredentialsModal({ data, onClose }: { data: Credentials | null; 
     >
       <div className="space-y-2">
         <div className="mb-3 flex items-center gap-3 text-sm text-muted">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-soft text-orange">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
             <KeyRound size={18} />
           </span>
           <span>

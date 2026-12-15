@@ -42,7 +42,7 @@ type StatusFilter = 'todos' | BudgetStatus
 const fmtQty = (q: number) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(q)
 
 const BAR_STYLES = [
-  { fill: 'bg-orange', text: 'text-white' },
+  { fill: 'bg-brand', text: 'text-white' },
   { fill: 'bg-yellow', text: 'text-ink' },
   { fill: 'bg-white', text: 'text-ink' },
 ]
@@ -457,7 +457,7 @@ export default function Orcamento() {
                 Excluir <strong className="text-fg">{deleting.description}</strong> ({formatBRL(deleting.total)})?
               </p>
               {deleting.status === 'comprado' && (
-                <p className="rounded-sub border border-orange/30 bg-orange-soft px-3 py-2 text-fg">
+                <p className="rounded-sub border border-brand/30 bg-brand-soft px-3 py-2 text-fg">
                   A saída correspondente no caixa do cliente também será removida.
                 </p>
               )}

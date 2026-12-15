@@ -12,7 +12,7 @@ export function MiniKpi({
 }: {
   label: string
   value: ReactNode
-  tone: 'orange' | 'green' | 'yellow' | 'white' | 'red'
+  tone: 'brand' | 'green' | 'yellow' | 'white' | 'red'
   valueClass?: string
   hint?: ReactNode
 }) {

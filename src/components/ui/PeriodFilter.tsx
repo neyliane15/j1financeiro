@@ -96,7 +96,7 @@ export function PeriodFilter({
                 type="month"
                 value={draft.inicio}
                 onChange={(e) => setDraft((d) => ({ ...d, inicio: e.target.value }))}
-                className="h-9 rounded-field border border-edge bg-subtle px-2 text-sm text-fg focus:border-orange focus:outline-none"
+                className="h-9 rounded-field border border-edge bg-subtle px-2 text-sm text-fg focus:border-brand focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
@@ -105,7 +105,7 @@ export function PeriodFilter({
                 type="month"
                 value={draft.fim}
                 onChange={(e) => setDraft((d) => ({ ...d, fim: e.target.value }))}
-                className="h-9 rounded-field border border-edge bg-subtle px-2 text-sm text-fg focus:border-orange focus:outline-none"
+                className="h-9 rounded-field border border-edge bg-subtle px-2 text-sm text-fg focus:border-brand focus:outline-none"
               />
             </label>
           </div>

@@ -227,7 +227,7 @@ function UserMenu({ name, subtitle, onSignOut }: { name: string; subtitle: strin
         aria-expanded={open}
         aria-label={`Menu do usuário: ${name}`}
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-orange to-yellow text-xs font-bold text-ink">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand to-yellow text-xs font-bold text-ink">
           {initials(name)}
         </span>
         <span className="hidden max-w-[160px] text-left md:block">
@@ -369,7 +369,7 @@ function QuickSearch({
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && filtered[0] && go(filtered[0].to)}
         placeholder="Buscar página"
-        className="mb-3 h-11 w-full rounded-field border border-edge bg-subtle px-4 text-sm text-fg placeholder:text-muted focus:border-orange focus:outline-none"
+        className="mb-3 h-11 w-full rounded-field border border-edge bg-subtle px-4 text-sm text-fg placeholder:text-muted focus:border-brand focus:outline-none"
       />
       <ul className="flex flex-col gap-1">
         {filtered.map((i) => (

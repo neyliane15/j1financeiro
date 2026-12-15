@@ -3,7 +3,7 @@
  * Coloque DENTRO do gráfico recharts:
  *   <BarChart ...>
  *     <HatchPattern />           // id padrão "hatch"
- *     <Bar dataKey="v" background={{ fill: 'url(#hatch)', radius: 12 }} fill="#EE4B1F" radius={12} />
+ *     <Bar dataKey="v" background={{ fill: 'url(#hatch)', radius: 12 }} fill="#009D71" radius={12} />
  * Também serve em <Area fill="url(#hatch)" />. Para uso fora de SVG, use a classe CSS `bg-hatch`.
  */
 export interface HatchPatternProps {
@@ -49,7 +49,7 @@ export function AreaGradient({ id = 'areaFill', color = '#FFC72C', from = 0.35, 
 
 /** Cores padrão para gráficos. */
 export const CHART_COLORS = {
-  orange: '#EE4B1F',
+  brand: '#009D71',
   yellow: '#FFC72C',
   white: '#FFFFFF',
   green: '#3DDC84',

@@ -4,7 +4,7 @@ Sistema financeiro web para empresas (contas a pagar/receber, fluxo de caixa, DR
 
 - **Frontend:** Vite + React 18 + TypeScript + Tailwind CSS 3, react-router-dom 6, TanStack Query 5, recharts, lucide-react, date-fns.
 - **Backend:** Supabase (Postgres + Auth + RLS + Edge Functions em Deno).
-- **Design:** tema escuro inspirado no FinPoint (navegação em pílulas no topo, cards `#18181A`, acento laranja `#EE4B1F`, fonte Inter).
+- **Design:** tema escuro inspirado no FinPoint (navegação em pílulas no topo, cards `#18181A`, acento verde `#009D71`, fonte Inter).
 
 A especificação completa (rotas, modelo de dados, RPCs, design system) está em [`docs/CONTRATO.md`](docs/CONTRATO.md).
 

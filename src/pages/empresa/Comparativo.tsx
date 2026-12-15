@@ -256,7 +256,7 @@ export default function Comparativo() {
             actions={
               <ChartLegend
                 items={[
-                  { label: 'Resultado DRE', color: CHART_COLORS.orange },
+                  { label: 'Resultado DRE', color: CHART_COLORS.brand },
                   { label: 'Saldo de caixa', color: CHART_COLORS.yellow },
                   { label: 'Diferença', color: CHART_COLORS.white, line: true },
                 ]}
@@ -287,7 +287,7 @@ export default function Comparativo() {
                       />
                     }
                   />
-                  <Bar dataKey="resultado_dre" fill={CHART_COLORS.orange} radius={[8, 8, 0, 0]} maxBarSize={28} />
+                  <Bar dataKey="resultado_dre" fill={CHART_COLORS.brand} radius={[8, 8, 0, 0]} maxBarSize={28} />
                   <Bar dataKey="saldo_caixa" fill={CHART_COLORS.yellow} radius={[8, 8, 0, 0]} maxBarSize={28} />
                   <Line
                     type="linear"
@@ -450,20 +450,20 @@ function CausesList({ breakdown, total }: { breakdown: Breakdown; total: number 
             <div className="flex items-start justify-between gap-3">
               <span className="inline-flex items-center gap-2 text-sm font-medium">
                 {c.value > 0 ? (
-                  <ArrowUpRight size={14} className="shrink-0 text-orange" aria-hidden />
+                  <ArrowUpRight size={14} className="shrink-0 text-brand" aria-hidden />
                 ) : (
                   <ArrowDownLeft size={14} className="shrink-0 text-yellow" aria-hidden />
                 )}
                 {c.title}
               </span>
-              <span className={cn('whitespace-nowrap text-sm font-semibold tabular-nums', c.value > 0 ? 'text-orange' : 'text-yellow')}>
+              <span className={cn('whitespace-nowrap text-sm font-semibold tabular-nums', c.value > 0 ? 'text-brand' : 'text-yellow')}>
                 {c.value > 0 ? '+' : '−'}
                 {formatBRL(Math.abs(c.value))}
               </span>
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hatch">
               <div
-                className={cn('h-full rounded-full', c.value > 0 ? 'bg-orange' : 'bg-yellow')}
+                className={cn('h-full rounded-full', c.value > 0 ? 'bg-brand' : 'bg-yellow')}
                 style={{ width: `${(Math.abs(c.value) / max) * 100}%` }}
               />
             </div>
@@ -472,7 +472,7 @@ function CausesList({ breakdown, total }: { breakdown: Breakdown; total: number 
         ))}
       </ul>
       <p className="mt-auto border-t border-line pt-3 text-xs text-muted">
-        <span className="text-orange">+</span> aumenta o resultado em relação ao caixa ·{' '}
+        <span className="text-brand">+</span> aumenta o resultado em relação ao caixa ·{' '}
         <span className="text-yellow">−</span> aumenta o caixa em relação ao resultado. Soma das causas:{' '}
         <span className="font-semibold text-fg">{formatBRL(sumBy(items, (i) => i.value))}</span> (diferença total{' '}
         {formatBRL(total)}).

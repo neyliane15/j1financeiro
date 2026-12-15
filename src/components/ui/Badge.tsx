@@ -15,7 +15,7 @@ export type BadgeVariant =
   | 'danger'
   | 'info'
   | 'neutral'
-  | 'orange'
+  | 'brand'
   | 'light'
   | 'up'
   | 'down'
@@ -28,8 +28,8 @@ const styles: Record<BadgeVariant, string> = {
   warning: 'bg-yellow-soft text-yellow',
   vencido: 'bg-negative-soft text-negative',
   danger: 'bg-negative-soft text-negative',
-  comprado: 'bg-orange-soft text-orange',
-  orange: 'bg-orange text-white',
+  comprado: 'bg-brand-soft text-brand',
+  brand: 'bg-brand text-white',
   orcado: 'bg-white/10 text-fg',
   info: 'bg-white/10 text-fg',
   cancelado: 'bg-white/5 text-muted line-through',

@@ -327,7 +327,7 @@ export default function DRE() {
             <ChartLegend
               items={[
                 { label: 'Receita líquida', color: CHART_COLORS.white },
-                { label: 'Resultado líquido', color: CHART_COLORS.orange },
+                { label: 'Resultado líquido', color: CHART_COLORS.brand },
                 { label: 'Lucro bruto', color: CHART_COLORS.yellow, line: true },
               ]}
             />
@@ -368,7 +368,7 @@ export default function DRE() {
                   maxBarSize={30}
                   background={{ fill: 'url(#hatch)', radius: 8 }}
                 />
-                <Bar dataKey="resultado_liquido" fill={CHART_COLORS.orange} radius={[8, 8, 0, 0]} maxBarSize={30} />
+                <Bar dataKey="resultado_liquido" fill={CHART_COLORS.brand} radius={[8, 8, 0, 0]} maxBarSize={30} />
                 <Line
                   type="monotone"
                   dataKey="lucro_bruto"

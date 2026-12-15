@@ -46,7 +46,7 @@ function Blocked({ icon, title, message }: { icon: ReactNode; title: string; mes
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas p-6 text-center">
       <Logo />
       <div className="max-w-md rounded-card border border-line bg-card p-8">
-        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-edge text-orange">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-edge text-brand">
           {icon}
         </span>
         <h1 className="text-lg font-semibold">{title}</h1>

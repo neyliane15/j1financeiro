@@ -69,7 +69,7 @@ export function CompanySwitcher({ variant = 'topbar', className }: { variant?: '
           drawer ? 'w-full' : 'max-w-[300px]',
         )}
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-soft text-orange">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
           <Building2 size={16} />
         </span>
         <span className="min-w-0 flex-1 leading-tight">
@@ -97,7 +97,7 @@ export function CompanySwitcher({ variant = 'topbar', className }: { variant?: '
               onKeyDown={(e) => e.key === 'Enter' && filtered[0] && choose(filtered[0].id)}
               placeholder="Buscar empresa"
               aria-label="Buscar empresa"
-              className="h-10 w-full rounded-full border border-edge bg-subtle pl-9 pr-4 text-sm text-fg placeholder:text-muted focus:border-orange focus:outline-none"
+              className="h-10 w-full rounded-full border border-edge bg-subtle pl-9 pr-4 text-sm text-fg placeholder:text-muted focus:border-brand focus:outline-none"
             />
           </label>
           <ul role="listbox" aria-label="Empresas" className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
@@ -119,7 +119,7 @@ export function CompanySwitcher({ variant = 'topbar', className }: { variant?: '
                     {!c.active && (
                       <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-muted">Inativa</span>
                     )}
-                    {selected && <Check size={15} className="shrink-0 text-orange" />}
+                    {selected && <Check size={15} className="shrink-0 text-brand" />}
                   </button>
                 </li>
               )

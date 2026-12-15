@@ -28,10 +28,10 @@ import { DRE_GROUP_LABEL, type DreGroup } from '@/lib/types'
 
 const EXPENSE_GROUPS: DreGroup[] = ['custos', 'despesas_operacionais', 'deducoes', 'impostos', 'despesas_financeiras']
 const BAR_STYLES = [
-  { fill: 'bg-orange', text: 'text-white' },
+  { fill: 'bg-brand', text: 'text-white' },
   { fill: 'bg-yellow', text: 'text-ink' },
   { fill: 'bg-white', text: 'text-ink' },
-  { fill: 'bg-orange/70', text: 'text-white' },
+  { fill: 'bg-brand/70', text: 'text-white' },
   { fill: 'bg-yellow/70', text: 'text-ink' },
 ]
 
@@ -132,7 +132,7 @@ export default function Dashboard() {
                   <MiniStat label="A receber no mês" tone="green" value={formatBRL(d?.a_receber_mes)} loading={dash.isLoading} />
                 </StatLink>
                 <StatLink to="/empresa/contas-pagar?status=aberto">
-                  <MiniStat label="A pagar no mês" tone="orange" value={formatBRL(d?.a_pagar_mes)} loading={dash.isLoading} />
+                  <MiniStat label="A pagar no mês" tone="red" value={formatBRL(d?.a_pagar_mes)} loading={dash.isLoading} />
                 </StatLink>
                 <StatLink to="/empresa/contas-pagar?status=vencido">
                   <MiniStat
@@ -158,7 +158,7 @@ export default function Dashboard() {
           </div>
 
           {/* Card laranja: saldo de caixa */}
-          <div className="relative overflow-hidden rounded-[22px] bg-orange p-5 text-white">
+          <div className="relative overflow-hidden rounded-[22px] bg-brand p-5 text-white">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-white/85">Saldo de caixa</p>
@@ -175,7 +175,7 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
-              <OrangePeriodPills value={matchPreset(period)} onChange={(p) => period.setPeriod(presetPeriod(p))} />
+              <BrandPeriodPills value={matchPreset(period)} onChange={(p) => period.setPeriod(presetPeriod(p))} />
             </div>
             <div className="mt-4 h-[210px] w-full" role="img" aria-label="Evolução do saldo de caixa acumulado">
               {flow.isLoading ? (
@@ -285,7 +285,7 @@ export default function Dashboard() {
                   <span
                     className={cn(
                       'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                      u.kind === 'pagar' ? 'bg-orange text-white' : 'bg-white text-ink',
+                      u.kind === 'pagar' ? 'bg-negative text-white' : 'bg-white text-ink',
                     )}
                     aria-hidden
                   >
@@ -427,7 +427,7 @@ export default function Dashboard() {
           )}
           <div className="mt-auto flex flex-wrap gap-2 pt-5">
             <span className="inline-flex h-10 items-center gap-2 rounded-full bg-black/40 px-4 text-xs">
-              <span className="h-2 w-2 rounded-full bg-orange" /> DRE
+              <span className="h-2 w-2 rounded-full bg-brand" /> DRE
               <b className="tabular-nums">{compactBRL(resultado)}</b>
             </span>
             <span className="inline-flex h-10 items-center gap-2 rounded-full bg-black/40 px-4 text-xs">
@@ -449,7 +449,7 @@ function countHint(n: number | undefined) {
 
 function StatLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="block rounded-sub transition hover:ring-1 hover:ring-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/60">
+    <Link to={to} className="block rounded-sub transition hover:ring-1 hover:ring-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
       {children}
     </Link>
   )
@@ -481,7 +481,7 @@ const PILL_PRESETS: { p: PeriodPreset; label: string; title: string }[] = [
   { p: 'ALL', label: 'Tudo', title: 'Todo o período' },
 ]
 
-function OrangePeriodPills({ value, onChange }: { value: PeriodPreset | null; onChange: (p: PeriodPreset) => void }) {
+function BrandPeriodPills({ value, onChange }: { value: PeriodPreset | null; onChange: (p: PeriodPreset) => void }) {
   return (
     <div role="radiogroup" aria-label="Período" className="flex items-center gap-1">
       {PILL_PRESETS.map((o) => {

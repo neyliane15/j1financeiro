@@ -239,7 +239,7 @@ export default function CaixaCliente() {
           <div className="mt-6 grid flex-1 grid-cols-2 gap-3">
             <MiniKpi tone="green" label="Total entradas" value={formatBRL(kpis.entradas)} valueClass="text-positive" />
             <MiniKpi tone="red" label="Total saídas" value={formatBRL(kpis.saidas)} valueClass="text-negative" />
-            <MiniKpi tone="orange" label="Saídas por orçamento" value={formatBRL(kpis.orcamento)} />
+            <MiniKpi tone="brand" label="Saídas por orçamento" value={formatBRL(kpis.orcamento)} />
             <MiniKpi tone="white" label="Nº lançamentos" value={String(kpis.count)} />
           </div>
         </div>
@@ -267,7 +267,7 @@ export default function CaixaCliente() {
             ) : (
               <ResponsiveContainer width="100%" height="100%" minHeight={200}>
                 <AreaChart data={chartData} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
-                  <HatchPattern id="hatch-orange" color="rgba(255,255,255,0.28)" size={7} strokeWidth={1.5} />
+                  <HatchPattern id="hatch-brand" color="rgba(255,255,255,0.28)" size={7} strokeWidth={1.5} />
                   <CartesianGrid stroke="rgba(255,255,255,0.18)" strokeDasharray="4 4" vertical={false} />
                   <XAxis
                     dataKey="date"
@@ -294,7 +294,7 @@ export default function CaixaCliente() {
                     name="Caixa"
                     stroke="#FFC72C"
                     strokeWidth={2.5}
-                    fill="url(#hatch-orange)"
+                    fill="url(#hatch-brand)"
                     activeDot={{ r: 5, fill: '#FFFFFF', stroke: '#FFC72C', strokeWidth: 2 }}
                     dot={chartData.length === 1 ? { r: 4, fill: '#FFC72C' } : false}
                   />
