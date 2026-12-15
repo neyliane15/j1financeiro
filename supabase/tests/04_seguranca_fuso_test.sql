@@ -62,9 +62,11 @@ begin
 
   -- 8) relatórios e helpers continuam disponíveis para authenticated
   for r in select unnest(array[
-      'public.rpc_cash_flow(date,date,uuid)', 'public.rpc_cash_flow_projection(date,date,uuid)',
-      'public.rpc_dre(date,date,uuid)', 'public.rpc_dre_summary(date,date,uuid)',
-      'public.rpc_dre_vs_cash(date,date,uuid)', 'public.rpc_company_dashboard(uuid)',
+      -- assinaturas da V2 (0005: + p_business_unit_id)
+      'public.rpc_cash_flow(date,date,uuid,uuid)', 'public.rpc_cash_flow_projection(date,date,uuid,uuid)',
+      'public.rpc_dre(date,date,uuid,uuid)', 'public.rpc_dre_summary(date,date,uuid,uuid)',
+      'public.rpc_dre_vs_cash(date,date,uuid,uuid)', 'public.rpc_company_dashboard(uuid,uuid)',
+      'public.rpc_reconciliation_suggestions(uuid)',
       'public.is_admin()', 'public.current_company_id()', 'public.today_br()']) as f
   loop
     assert has_function_privilege('authenticated', r.f, 'execute'), 'authenticated sem execute em ' || r.f;
