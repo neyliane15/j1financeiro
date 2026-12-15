@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
@@ -8,16 +8,12 @@ import {
   CHART_COLORS,
   ChartTooltip,
   ConfirmDialog,
-  CurrencyInput,
   EmptyState,
   HatchPattern,
   IconButton,
-  Input,
   KpiCard,
-  Modal,
   PageHeader,
   PeriodFilter,
-  Select,
   Table,
   TBody,
   TD,
@@ -39,17 +35,18 @@ import {
   compactBRL,
   friendlyError,
   monthTick,
-  num,
   capFirst,
   sumBy,
   useCashFlowSeries,
-  useCategories,
 } from '@/components/empresa/shared'
+import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
+import { CashTransactionModal, type TxRow } from '@/components/empresa/CashTransactionModal'
+import { CostCenterSelect, UnitName, useCostCenters } from '@/components/empresa/lookups'
 import { supabase } from '@/lib/supabase'
-import { formatBRL, formatDate, monthLongLabel, todayISO } from '@/lib/format'
+import { formatBRL, formatDate, monthLongLabel } from '@/lib/format'
 import { usePeriod } from '@/hooks/usePeriod'
-import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
-import type { CashTransaction, CashType } from '@/lib/types'
+import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { unwrap, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
 
 type Mode = 'realizado' | 'projetado'
 
@@ -79,6 +76,7 @@ export default function FluxoCaixa() {
 
   return (
     <div className="space-y-5">
+      <BusinessUnitSwitcher />
       <PageHeader
         title="Fluxo de Caixa"
         subtitle={projected ? 'Realizado + previsto (contas em aberto por vencimento)' : 'Regime de caixa: valores efetivamente pagos e recebidos'}
@@ -306,14 +304,17 @@ function ModeToggle({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
 // Lançamentos avulsos (cash_transactions)
 // ---------------------------------------------------------------------------
 
-type TxRow = CashTransaction & { categories: { name: string } | null }
 
 function CashTransactionsSection({ start, end, label }: { start: string; end: string; label: string }) {
   const toast = useToast()
+  const bu = useBusinessUnit()
+  const costCenters = useCostCenters()
+  const [costCenterFilter, setCostCenterFilter] = useState('')
   const list = useTable<TxRow>('cash_transactions', {
-    key: ['cash_transactions', start, end],
+    key: ['cash_transactions', start, end, bu.selectedId],
     select: '*, categories(name)',
     range: { transaction_date: [start, end] },
+    eq: bu.selectedId ? { business_unit_id: bu.selectedId } : undefined,
     order: [{ column: 'transaction_date', ascending: false }, { column: 'created_at', ascending: false }],
   })
   const [editing, setEditing] = useState<TxRow | 'new' | null>(null)
@@ -323,7 +324,11 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
     FINANCE_KEYS,
   )
 
-  const rows = list.data ?? []
+  const allRows = list.data ?? []
+  const rows = costCenterFilter
+    ? allRows.filter((r) => (costCenterFilter === '__none' ? !r.cost_center_id : r.cost_center_id === costCenterFilter))
+    : allRows
+  const showUnit = bu.hasUnits && !bu.selectedId
   const ent = sumBy(rows.filter((r) => r.type === 'entrada'), (r) => r.amount)
   const sai = sumBy(rows.filter((r) => r.type === 'saida'), (r) => r.amount)
 
@@ -333,9 +338,21 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
         title="Lançamentos avulsos"
         subtitle={`Movimentações de caixa sem conta a pagar/receber · ${label}`}
         actions={
-          <Button size="sm" icon={<Plus size={15} />} onClick={() => setEditing('new')}>
-            Novo lançamento
-          </Button>
+          <>
+            {costCenters.all.length > 0 && (
+              <CostCenterSelect
+                label={null}
+                aria-label="Filtrar avulsos por centro de custo"
+                className="w-56"
+                value={costCenterFilter}
+                allowEmptyLabel="Todos os centros de custo"
+                onChange={(id) => setCostCenterFilter(id)}
+              />
+            )}
+            <Button size="sm" icon={<Plus size={15} />} onClick={() => setEditing('new')}>
+              Novo lançamento
+            </Button>
+          </>
         }
       />
       {list.isLoading ? (
@@ -344,7 +361,7 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="Nenhum lançamento avulso no período"
+          title={costCenterFilter ? 'Nenhum lançamento avulso neste centro de custo' : 'Nenhum lançamento avulso no período'}
           description="Use para registrar aportes, retiradas, tarifas e outras movimentações diretas de caixa."
         />
       ) : (
@@ -354,6 +371,8 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
               <TH>Data</TH>
               <TH>Descrição</TH>
               <TH>Categoria</TH>
+              {showUnit && <TH>Unidade</TH>}
+              <TH>Centro de custo</TH>
               <TH>Tipo</TH>
               <TH align="right">Valor</TH>
               <TH align="right" className="relative">
@@ -367,6 +386,14 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
                 <TD className="whitespace-nowrap tabular-nums">{formatDate(r.transaction_date)}</TD>
                 <TD className="min-w-[180px] font-medium">{r.description}</TD>
                 <TD className="whitespace-nowrap">{r.categories?.name ?? <span className="text-muted">Sem categoria</span>}</TD>
+                {showUnit && (
+                  <TD>
+                    <UnitName id={r.business_unit_id} />
+                  </TD>
+                )}
+                <TD className="whitespace-nowrap">
+                  {(r.cost_center_id && costCenters.byId.get(r.cost_center_id)?.name) || <span className="text-muted">—</span>}
+                </TD>
                 <TD>
                   <span
                     className={cn(
@@ -399,7 +426,7 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
           </TBody>
           <TFoot>
             <tr>
-              <TD colSpan={4} className="text-muted">
+              <TD colSpan={showUnit ? 6 : 5} className="text-muted">
                 {rows.length} {rows.length === 1 ? 'lançamento' : 'lançamentos'}
                 <span className="ml-3 text-xs font-normal">
                   Entradas <span className="font-semibold text-positive">{formatBRL(ent)}</span> · Saídas{' '}
@@ -415,7 +442,7 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
         </Table>
       )}
 
-      {editing && <TxModal row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <CashTransactionModal row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={!!deleting}
         title="Excluir lançamento"
@@ -441,142 +468,5 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
         }}
       />
     </Card>
-  )
-}
-
-function TxModal({ row, onClose }: { row: TxRow | null; onClose: () => void }) {
-  const toast = useToast()
-  const categories = useCategories()
-  const [type, setType] = useState<CashType>(row?.type ?? 'entrada')
-  const [date, setDate] = useState(row?.transaction_date ?? todayISO())
-  const [description, setDescription] = useState(row?.description ?? '')
-  const [categoryId, setCategoryId] = useState(row?.category_id ?? '')
-  const [amount, setAmount] = useState<number | null>(row ? num(row.amount) : null)
-  const [errors, setErrors] = useState<{ date?: string; description?: string; amount?: string }>({})
-
-  const catOptions = categories.data.filter((c) => c.type === (type === 'entrada' ? 'receita' : 'despesa'))
-
-  const companyId = useActiveCompanyId()
-  const mut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
-    if (row) return unwrap(await supabase.from('cash_transactions').update(payload).eq('id', row.id))
-    // company_id explícito: o admin não tem empresa no perfil (default current_company_id() = null)
-    if (!companyId) throw new Error('Nenhuma empresa selecionada.')
-    return unwrap(await supabase.from('cash_transactions').insert({ ...payload, company_id: companyId }))
-  }, FINANCE_KEYS)
-
-  async function submit(ev: FormEvent) {
-    ev.preventDefault()
-    const e: typeof errors = {}
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.date = 'Informe a data.'
-    if (!description.trim()) e.description = 'Informe a descrição.'
-    if (amount === null || !(amount > 0)) e.amount = 'O valor deve ser maior que zero.'
-    setErrors(e)
-    if (Object.keys(e).length) return
-    try {
-      await mut.mutateAsync({
-        transaction_date: date,
-        description: description.trim(),
-        category_id: categoryId || null,
-        type,
-        amount,
-      })
-      toast.success(row ? 'Lançamento atualizado.' : 'Lançamento criado.')
-      onClose()
-    } catch (err) {
-      toast.error(friendlyError(err))
-    }
-  }
-
-  return (
-    <Modal
-      open
-      onClose={mut.isPending ? () => {} : onClose}
-      title={row ? 'Editar lançamento' : 'Novo lançamento avulso'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={mut.isPending}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="tx-form" loading={mut.isPending}>
-            {row ? 'Salvar alterações' : 'Cadastrar'}
-          </Button>
-        </>
-      }
-    >
-      <form id="tx-form" noValidate onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1.5 text-xs font-medium text-muted">
-            Tipo<span className="ml-0.5 text-brand">*</span>
-          </legend>
-          <div className="grid grid-cols-2 gap-2">
-            {(['entrada', 'saida'] as CashType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={type === t}
-                onClick={() => {
-                  setType(t)
-                  setCategoryId('')
-                }}
-                className={cn(
-                  'inline-flex h-11 items-center justify-center gap-2 rounded-field border text-sm font-medium transition-colors',
-                  type === t
-                    ? t === 'entrada'
-                      ? 'border-positive bg-positive-soft text-positive'
-                      : 'border-negative bg-negative-soft text-negative'
-                    : 'border-edge bg-subtle text-muted hover:text-fg',
-                )}
-              >
-                {t === 'entrada' ? <ArrowUpRight size={16} /> : <ArrowDownLeft size={16} />}
-                {t === 'entrada' ? 'Entrada' : 'Saída'}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <Input
-          label="Descrição"
-          required
-          autoFocus
-          containerClassName="sm:col-span-2"
-          value={description}
-          maxLength={200}
-          error={errors.description}
-          onChange={(e) => {
-            setDescription(e.target.value)
-            setErrors((x) => ({ ...x, description: undefined }))
-          }}
-        />
-        <Input
-          type="date"
-          label="Data"
-          required
-          value={date}
-          error={errors.date}
-          onChange={(e) => {
-            setDate(e.target.value)
-            setErrors((x) => ({ ...x, date: undefined }))
-          }}
-        />
-        <CurrencyInput
-          label="Valor"
-          required
-          value={amount}
-          error={errors.amount}
-          onValueChange={(v) => {
-            setAmount(v)
-            setErrors((x) => ({ ...x, amount: undefined }))
-          }}
-        />
-        <Select
-          label="Categoria"
-          containerClassName="sm:col-span-2"
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          placeholder="Sem categoria"
-          options={catOptions.map((c) => ({ value: c.id, label: c.name }))}
-          hint="A categoria define em qual linha da DRE o lançamento aparece."
-        />
-      </form>
-    </Modal>
   )
 }

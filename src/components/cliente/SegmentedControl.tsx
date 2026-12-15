@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex items-center gap-0.5 rounded-full border border-edge bg-card p-1', className)}
+      className={cn('scrollbar-none inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-edge bg-card p-1', className)}
     >
       {options.map((o) => {
         const active = o.value === value
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              'rounded-full px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+              'shrink-0 whitespace-nowrap rounded-full px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
               size === 'sm' ? 'h-7 text-xs' : 'h-9 flex-1 px-4 text-sm',
               active ? (o.activeClassName ?? 'bg-white text-ink') : 'text-muted hover:text-fg',
             )}

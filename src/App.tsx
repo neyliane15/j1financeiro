@@ -16,9 +16,16 @@ const ContasReceber = lazy(() => import('@/pages/empresa/ContasReceber'))
 const FluxoCaixa = lazy(() => import('@/pages/empresa/FluxoCaixa'))
 const DRE = lazy(() => import('@/pages/empresa/DRE'))
 const Comparativo = lazy(() => import('@/pages/empresa/Comparativo'))
+const Conciliacao = lazy(() => import('@/pages/empresa/Conciliacao'))
 const Clientes = lazy(() => import('@/pages/cliente/Clientes'))
 const CaixaCliente = lazy(() => import('@/pages/cliente/CaixaCliente'))
 const Orcamento = lazy(() => import('@/pages/cliente/Orcamento'))
+const ArquivoObras = lazy(() => import('@/pages/cliente/Arquivo'))
+const CadastroClientes = lazy(() => import('@/pages/cadastros/Clientes'))
+const Colaboradores = lazy(() => import('@/pages/cadastros/Colaboradores'))
+const Prestadores = lazy(() => import('@/pages/cadastros/Prestadores'))
+const Fornecedores = lazy(() => import('@/pages/cadastros/Fornecedores'))
+const Configuracoes = lazy(() => import('@/pages/cadastros/Configuracoes'))
 const Empresas = lazy(() => import('@/pages/admin/Empresas'))
 
 export const queryClient = new QueryClient({
@@ -61,9 +68,17 @@ export function AppRoutes() {
           <Route path="/empresa/fluxo-caixa" element={<FluxoCaixa />} />
           <Route path="/empresa/dre" element={<DRE />} />
           <Route path="/empresa/comparativo" element={<Comparativo />} />
+          <Route path="/empresa/conciliacao" element={<Conciliacao />} />
           <Route path="/cliente" element={<Clientes />} />
           <Route path="/cliente/:id/caixa" element={<CaixaCliente />} />
           <Route path="/cliente/:id/orcamento" element={<Orcamento />} />
+          <Route path="/cliente/arquivo" element={<ArquivoObras />} />
+          <Route path="/cadastros" element={<Navigate to="/cadastros/clientes" replace />} />
+          <Route path="/cadastros/clientes" element={<CadastroClientes />} />
+          <Route path="/cadastros/colaboradores" element={<Colaboradores />} />
+          <Route path="/cadastros/prestadores" element={<Prestadores />} />
+          <Route path="/cadastros/fornecedores" element={<Fornecedores />} />
+          <Route path="/cadastros/configuracoes" element={<Configuracoes />} />
         </Route>
         <Route
           path="/admin/empresas"

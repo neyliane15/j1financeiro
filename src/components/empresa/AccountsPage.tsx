@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -25,170 +25,75 @@ import {
   THead,
   TR,
   Textarea,
+  cn,
   useToast,
 } from '@/components/ui'
 import { supabase } from '@/lib/supabase'
-import { formatBRL, formatDate, todayISO } from '@/lib/format'
-import { presetPeriod, usePeriod } from '@/hooks/usePeriod'
+import { formatBRL, formatDate, parseISODate, todayISO } from '@/lib/format'
+import { ALL_START, presetPeriod, toMonthKey, usePeriod } from '@/hooks/usePeriod'
 import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
-import type { AccountPayableView, AccountReceivableView, Client } from '@/lib/types'
+import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import type { Client } from '@/lib/types'
+import { BusinessUnitSwitcher } from './BusinessUnitSwitcher'
+import {
+  BankAccountSelect,
+  BusinessUnitSelect,
+  CostCenterSelect,
+  PartyCombobox,
+  SubcategoryInput,
+  UnitName,
+  useCostCenters,
+  useParties,
+} from './lookups'
+import { addDaysISO, atrasoLabel, dueInfo } from './due'
+import {
+  ACCOUNTS_CONFIG,
+  DEFAULT_SUBCATEGORIES,
+  SUBCATEGORY_ON_ACCOUNTS,
+  normalizeAccount,
+  type AccountRow,
+  type AccountsKind,
+  type AnyAccountView,
+} from './accounts-model'
+
+export { ACCOUNTS_CONFIG, normalizeAccount, type AccountRow, type AccountsKind }
 import {
   FINANCE_KEYS,
   PAYMENT_METHODS,
   QueryError,
   TableSkeleton,
   friendlyError,
-  num,
   sumBy,
   useCategories,
 } from './shared'
 
-export type AccountsKind = 'pagar' | 'receber'
-
-interface KindConfig {
-  table: 'accounts_payable' | 'accounts_receivable'
-  view: 'accounts_payable_view' | 'accounts_receivable_view'
-  partyField: 'supplier' | 'customer'
-  settledDateField: 'paid_date' | 'received_date'
-  settledAmountField: 'paid_amount' | 'received_amount'
-  settledStatus: 'pago' | 'recebido'
-  categoryType: 'despesa' | 'receita'
-  title: string
-  subtitle: string
-  partyLabel: string
-  entity: string
-  newLabel: string
-  settleVerb: string
-  settleTitle: string
-  settledLabel: string
-  settledDateLabel: string
-  settledAmountLabel: string
-  undoLabel: string
-  withClient: boolean
-}
-
-const CONFIG: Record<AccountsKind, KindConfig> = {
-  pagar: {
-    table: 'accounts_payable',
-    view: 'accounts_payable_view',
-    partyField: 'supplier',
-    settledDateField: 'paid_date',
-    settledAmountField: 'paid_amount',
-    settledStatus: 'pago',
-    categoryType: 'despesa',
-    title: 'Contas a Pagar',
-    subtitle: 'Controle de despesas, vencimentos e pagamentos',
-    partyLabel: 'Fornecedor',
-    entity: 'conta a pagar',
-    newLabel: 'Nova conta a pagar',
-    settleVerb: 'Pagar',
-    settleTitle: 'Baixar pagamento',
-    settledLabel: 'Pago',
-    settledDateLabel: 'Data do pagamento',
-    settledAmountLabel: 'Valor pago',
-    undoLabel: 'Estornar pagamento',
-    withClient: false,
-  },
-  receber: {
-    table: 'accounts_receivable',
-    view: 'accounts_receivable_view',
-    partyField: 'customer',
-    settledDateField: 'received_date',
-    settledAmountField: 'received_amount',
-    settledStatus: 'recebido',
-    categoryType: 'receita',
-    title: 'Contas a Receber',
-    subtitle: 'Controle de receitas, vencimentos e recebimentos',
-    partyLabel: 'Cliente',
-    entity: 'conta a receber',
-    newLabel: 'Nova conta a receber',
-    settleVerb: 'Receber',
-    settleTitle: 'Registrar recebimento',
-    settledLabel: 'Recebido',
-    settledDateLabel: 'Data do recebimento',
-    settledAmountLabel: 'Valor recebido',
-    undoLabel: 'Estornar recebimento',
-    withClient: true,
-  },
-}
-
-/** Linha normalizada (pagar/receber). */
-interface AccountRow {
-  id: string
-  description: string
-  party: string | null
-  client_id: string | null
-  category_id: string | null
-  category_name: string | null
-  amount: number
-  competence_date: string
-  due_date: string
-  settled_date: string | null
-  settled_amount: number | null
-  payment_method: string | null
-  notes: string | null
-  status: 'pago' | 'recebido' | 'pendente' | 'vencido'
-}
-
-function normalize(kind: AccountsKind, r: AccountPayableView | AccountReceivableView): AccountRow {
-  if (kind === 'pagar') {
-    const p = r as AccountPayableView
-    return {
-      id: p.id,
-      description: p.description,
-      party: p.supplier,
-      client_id: null,
-      category_id: p.category_id,
-      category_name: p.category_name,
-      amount: num(p.amount),
-      competence_date: p.competence_date,
-      due_date: p.due_date,
-      settled_date: p.paid_date,
-      settled_amount: p.paid_amount === null ? null : num(p.paid_amount),
-      payment_method: p.payment_method,
-      notes: p.notes,
-      status: p.status,
-    }
-  }
-  const c = r as AccountReceivableView
-  return {
-    id: c.id,
-    description: c.description,
-    party: c.customer,
-    client_id: c.client_id,
-    category_id: c.category_id,
-    category_name: c.category_name,
-    amount: num(c.amount),
-    competence_date: c.competence_date,
-    due_date: c.due_date,
-    settled_date: c.received_date,
-    settled_amount: c.received_amount === null ? null : num(c.received_amount),
-    payment_method: c.payment_method,
-    notes: c.notes,
-    status: c.status,
-  }
-}
-
-type StatusFilter = '' | 'aberto' | 'pendente' | 'vencido' | 'liquidado'
+type StatusFilter = '' | 'aberto' | 'pendente' | 'vencido' | 'hoje' | 'proximos' | 'liquidado'
+const STATUS_VALUES = ['aberto', 'pendente', 'vencido', 'hoje', 'proximos']
 
 export function AccountsPage({ kind }: { kind: AccountsKind }) {
-  const cfg = CONFIG[kind]
+  const cfg = ACCOUNTS_CONFIG[kind]
   const toast = useToast()
   const period = usePeriod()
   const [params, setParams] = useSearchParams()
+  const bu = useBusinessUnit()
+  const today = todayISO()
 
-  // ?status=vencido vindo de atalhos: sem período explícito, mostra todo o histórico
+  // ?status=vencido|hoje|proximos|aberto vindo de atalhos: sem período explícito, mostra todo o histórico
+  // (e, para "próximos", até o mês de hoje+7 dias)
   const initialized = useRef(false)
   useEffect(() => {
     if (initialized.current) return
     initialized.current = true
     const st = params.get('status')
-    if (st && (st === 'vencido' || st === 'aberto') && !params.get('inicio')) period.setPeriod(presetPeriod('ALL'))
-  }, [params, period])
+    if (st && STATUS_VALUES.includes(st) && st !== 'pendente' && !params.get('inicio')) {
+      const fim = toMonthKey(parseISODate(addDaysISO(today, 7)) ?? new Date())
+      period.setPeriod(st === 'aberto' || st === 'proximos' ? { inicio: ALL_START, fim } : presetPeriod('ALL'))
+    }
+  }, [params, period, today])
 
   const rawStatus = params.get('status') ?? ''
   const status: StatusFilter = (
-    ['aberto', 'pendente', 'vencido'].includes(rawStatus)
+    STATUS_VALUES.includes(rawStatus)
       ? rawStatus
       : rawStatus === cfg.settledStatus || rawStatus === 'liquidado'
         ? 'liquidado'
@@ -207,10 +112,14 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
 
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [partyFilter, setPartyFilter] = useState('')
+  const [costCenterFilter, setCostCenterFilter] = useState(() => params.get('centro') ?? '')
 
-  const list = useTable<AccountPayableView | AccountReceivableView>(cfg.view, {
-    key: [cfg.view, 'list', period.start, period.end],
+  const unitId = bu.selectedId
+  const list = useTable<AnyAccountView>(cfg.view, {
+    key: [cfg.view, 'list', period.start, period.end, unitId],
     range: { due_date: [period.start, period.end] },
+    eq: unitId ? { business_unit_id: unitId } : undefined,
     order: [{ column: 'due_date' }, { column: 'description' }],
   })
   const categories = useCategories(cfg.categoryType)
@@ -218,23 +127,57 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
     key: ['clients', 'options'],
     select: 'id,name,active',
     order: [{ column: 'name' }],
-    enabled: cfg.withClient,
   })
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data])
+  const costCenters = useCostCenters()
+  const parties = useParties()
 
-  const rows = useMemo(() => (list.data ?? []).map((r) => normalize(kind, r)), [list.data, kind])
+  const rows = useMemo(() => (list.data ?? []).map((r) => normalizeAccount(kind, r)), [list.data, kind])
+  const partyLabel = useCallback(
+    (r: AccountRow) => (r.party_id ? parties.byId.get(r.party_id)?.name : null) ?? r.party ?? '',
+    [parties.byId],
+  )
+  const partyOptions = useMemo(
+    () =>
+      [...new Set(rows.map((r) => (r.party_id ? parties.byId.get(r.party_id)?.name : null) ?? r.party ?? '').filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, 'pt-BR'),
+      ),
+    [rows, parties.byId],
+  )
+
+  const due = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof dueInfo>>()
+    for (const r of rows) m.set(r.id, dueInfo({ ...r, settled: r.status === cfg.settledStatus }, today))
+    return m
+  }, [rows, cfg.settledStatus, today])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter((r) => {
-      if (status === 'aberto' && r.status !== 'pendente' && r.status !== 'vencido') return false
+      const d = due.get(r.id)!
+      const open = r.status === 'pendente' || r.status === 'vencido'
+      if (status === 'aberto' && !open) return false
       if (status === 'pendente' && r.status !== 'pendente') return false
       if (status === 'vencido' && r.status !== 'vencido') return false
+      if (status === 'hoje' && !(open && d.venceHoje)) return false
+      if (status === 'proximos' && !(open && d.proximos7)) return false
       if (status === 'liquidado' && r.status !== cfg.settledStatus) return false
       if (categoryFilter === '__none' ? r.category_id !== null : categoryFilter && r.category_id !== categoryFilter)
         return false
+      if (costCenterFilter === '__none' ? r.cost_center_id !== null : costCenterFilter && r.cost_center_id !== costCenterFilter)
+        return false
+      if (partyFilter && partyLabel(r) !== partyFilter) return false
       if (q) {
-        const hay = [r.description, r.party, r.category_name, r.notes, r.client_id ? clientName.get(r.client_id) : '']
+        const hay = [
+          r.description,
+          partyLabel(r),
+          r.party,
+          r.category_name,
+          r.subcategory,
+          r.notes,
+          r.client_id ? clientName.get(r.client_id) : '',
+          r.cost_center_id ? costCenters.byId.get(r.cost_center_id)?.name : '',
+        ]
           .filter(Boolean)
           .join(' ')
           .toLowerCase()
@@ -242,7 +185,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       }
       return true
     })
-  }, [rows, status, categoryFilter, search, cfg.settledStatus, clientName])
+  }, [rows, due, status, categoryFilter, costCenterFilter, partyFilter, search, cfg.settledStatus, clientName, costCenters.byId, partyLabel])
 
   const kpis = useMemo(() => {
     const by = (s: AccountRow['status']) => rows.filter((r) => r.status === s)
@@ -278,15 +221,18 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
     FINANCE_KEYS,
   )
 
-  const hasFilters = !!(search || status || categoryFilter)
+  const hasFilters = !!(search || status || categoryFilter || partyFilter || costCenterFilter)
   const pluralCount = (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`
-  const colCount = 8
+  // unidade específica selecionada: a coluna seria redundante
+  const showUnit = bu.hasUnits && !bu.selectedId
+  const colCount = showUnit ? 9 : 8
 
   return (
     <div className="space-y-5">
+      <BusinessUnitSwitcher />
       <PageHeader
         title={cfg.title}
-        subtitle={cfg.subtitle}
+        subtitle={bu.selected ? `${cfg.subtitle} · ${bu.selected.name}` : cfg.subtitle}
         actions={
           <Button icon={<Plus size={16} />} onClick={() => setEditing('new')}>
             {cfg.newLabel}
@@ -325,7 +271,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           actions={<PeriodFilter value={period} onChange={period.setPeriod} />}
         />
 
-        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
           <Input
             aria-label="Buscar"
             placeholder={`Buscar por descrição, ${cfg.partyLabel.toLowerCase()}, categoria...`}
@@ -334,18 +280,40 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
             onChange={(e) => setSearch(e.target.value)}
           />
           <Select aria-label="Filtrar por status" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
-            <option value="">Todos os status</option>
+            <option value="">Status</option>
             <option value="aberto">Em aberto</option>
+            <option value="hoje">Vence hoje</option>
+            <option value="proximos">Próximos 7 dias</option>
             <option value="pendente">Pendente</option>
             <option value="vencido">Vencido</option>
             <option value="liquidado">{cfg.settledLabel}</option>
           </Select>
           <Select
+            aria-label={`Filtrar por ${cfg.partyLabel.toLowerCase()}`}
+            value={partyFilter}
+            onChange={(e) => setPartyFilter(e.target.value)}
+          >
+            <option value="">{kind === 'pagar' ? 'Fornecedores' : 'Clientes'}</option>
+            {partyOptions.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+            {partyFilter && !partyOptions.includes(partyFilter) && <option value={partyFilter}>{partyFilter}</option>}
+          </Select>
+          <CostCenterSelect
+            label={null}
+            aria-label="Filtrar por centro de custo"
+            value={costCenterFilter}
+            allowEmptyLabel="Centros de custo"
+            onChange={(id) => setCostCenterFilter(id)}
+          />
+          <Select
             aria-label="Filtrar por categoria"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
-            <option value="">Todas as categorias</option>
+            <option value="">Categorias</option>
             {categories.data.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -360,6 +328,8 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
               onClick={() => {
                 setSearch('')
                 setCategoryFilter('')
+                setPartyFilter('')
+                setCostCenterFilter('')
                 setStatus('')
               }}
             >
@@ -389,8 +359,9 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                 <TH>Vencimento</TH>
                 <TH>Descrição</TH>
                 <TH>{cfg.partyLabel}</TH>
+                {showUnit && <TH>Unidade</TH>}
+                <TH>Centro de custo / Obra</TH>
                 <TH>Categoria</TH>
-                <TH>Competência</TH>
                 <TH align="right">Valor</TH>
                 <TH align="center">Status</TH>
                 <TH align="right" className="relative">
@@ -408,14 +379,25 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
               ) : (
                 filtered.map((r) => {
                   const settled = r.status === cfg.settledStatus
+                  const d = due.get(r.id)!
+                  const cc = r.cost_center_id ? costCenters.byId.get(r.cost_center_id) : undefined
+                  const linkedParty = r.party_id ? parties.byId.get(r.party_id) : undefined
+                  const obra = r.client_id ? clientName.get(r.client_id) : undefined
                   return (
-                    <TR key={r.id}>
+                    <TR
+                      key={r.id}
+                      data-vence-hoje={d.venceHoje || undefined}
+                      className={cn(d.venceHoje && 'bg-yellow/[0.06] shadow-[inset_3px_0_0_#FFC72C]')}
+                    >
                       <TD className="whitespace-nowrap tabular-nums">
-                        <span className={r.status === 'vencido' ? 'text-negative' : undefined}>
+                        <span className={r.status === 'vencido' ? 'text-negative' : d.venceHoje ? 'font-medium text-yellow' : undefined}>
                           {formatDate(r.due_date)}
                         </span>
+                        <span className="block text-[11px] text-muted" title="Competência (DRE)">
+                          Comp. {formatDate(r.competence_date)}
+                        </span>
                       </TD>
-                      <TD className="min-w-[180px]">
+                      <TD className="min-w-[160px]">
                         <p className="font-medium text-fg">{r.description}</p>
                         {settled && r.settled_date && (
                           <p className="text-xs text-muted">
@@ -424,16 +406,40 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                           </p>
                         )}
                       </TD>
-                      <TD className="min-w-[140px]">
-                        <p>{r.party || <span className="text-muted">—</span>}</p>
-                        {r.client_id && clientName.get(r.client_id) && (
-                          <p className="text-xs text-muted">Obra: {clientName.get(r.client_id)}</p>
+                      <TD className="min-w-[120px]">
+                        {partyLabel(r) ? (
+                          <p className={cn(kind === 'pagar' && 'font-semibold text-white')} title={linkedParty ? 'Cadastro vinculado' : undefined}>
+                            {partyLabel(r)}
+                          </p>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                        {kind === 'receber' && obra && <p className="text-xs text-muted">Obra: {obra}</p>}
+                      </TD>
+                      {showUnit && (
+                        <TD>
+                          <UnitName id={r.business_unit_id} />
+                        </TD>
+                      )}
+                      <TD className="max-w-[160px]">
+                        {cc ? (
+                          <span className="inline-flex max-w-full items-center gap-1.5 text-[13px]" title={cc.name}>
+                            <span
+                              aria-hidden
+                              className={cn('h-1.5 w-1.5 shrink-0 rounded-full', cc.kind === 'obra' ? 'bg-yellow' : 'bg-white/60')}
+                            />
+                            <span className="truncate">{cc.name}</span>
+                          </span>
+                        ) : kind === 'pagar' && obra ? (
+                          <span className="text-[13px]">Obra: {obra}</span>
+                        ) : (
+                          <span className="text-muted">—</span>
                         )}
                       </TD>
                       <TD className="whitespace-nowrap">
                         {r.category_name ?? <span className="text-muted">Sem categoria</span>}
+                        {r.subcategory && <p className="text-xs text-muted">{r.subcategory}</p>}
                       </TD>
-                      <TD className="whitespace-nowrap tabular-nums text-muted">{formatDate(r.competence_date)}</TD>
                       <TD numeric className="font-medium">
                         {formatBRL(r.amount)}
                         {settled && r.settled_amount !== null && r.settled_amount !== r.amount && (
@@ -443,10 +449,10 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                         )}
                       </TD>
                       <TD align="center">
-                        <StatusBadge status={r.status} />
+                        <DueStatus status={r.status} venceHoje={d.venceHoje} diasAtraso={d.diasAtraso} />
                       </TD>
                       <TD align="right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1">
                           {settled ? (
                             <IconButton
                               size="sm"
@@ -489,7 +495,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
             {filtered.length > 0 && (
               <TFoot>
                 <tr>
-                  <TD colSpan={5} className="text-muted">
+                  <TD colSpan={colCount - 3} className="text-muted">
                     {pluralCount(filtered.length)}
                     {filtered.length !== rows.length && ` (de ${rows.length})`}
                   </TD>
@@ -531,6 +537,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           row={editing === 'new' ? null : editing}
           categories={categories.data}
           clients={clients.data ?? []}
+          subcategorySuggestions={[...new Set([...rows.map((r) => r.subcategory ?? '').filter(Boolean), ...DEFAULT_SUBCATEGORIES])]}
           onClose={() => setEditing(null)}
         />
       )}
@@ -592,6 +599,24 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   )
 }
 
+/** Status com destaque "Vence hoje" e atraso "há N dias" (CONTRATO_V2 §7/§8). */
+export function DueStatus({ status, venceHoje, diasAtraso }: { status: string; venceHoje: boolean; diasAtraso: number }) {
+  if (venceHoje)
+    return (
+      <Badge variant="warning" icon={<AlertCircle size={12} />} className="bg-yellow text-ink">
+        Vence hoje
+      </Badge>
+    )
+  if (status === 'vencido')
+    return (
+      <span className="inline-flex flex-col items-center gap-0.5">
+        <StatusBadge status="vencido" />
+        {diasAtraso > 0 && <span className="whitespace-nowrap text-[11px] font-medium text-negative">{atrasoLabel(diasAtraso)}</span>}
+      </span>
+    )
+  return <StatusBadge status={status} />
+}
+
 // ---------------------------------------------------------------------------
 // Modal de criação/edição
 // ---------------------------------------------------------------------------
@@ -599,57 +624,84 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
 interface FormState {
   description: string
   party: string
+  party_id: string | null
   client_id: string
   category_id: string
+  subcategory: string
   amount: number | null
   competence_date: string
   due_date: string
   payment_method: string
   notes: string
+  business_unit_id: string
+  cost_center_id: string
+  bank_account_id: string
 }
 
 type FormErrors = Partial<Record<keyof FormState, string>>
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
-function AccountFormModal({
+export function AccountFormModal({
   kind,
   row,
   categories,
   clients,
+  subcategorySuggestions = DEFAULT_SUBCATEGORIES,
+  initial,
   onClose,
+  onSaved,
 }: {
   kind: AccountsKind
   row: AccountRow | null
   categories: { id: string; name: string }[]
   clients: Pick<Client, 'id' | 'name' | 'active'>[]
+  subcategorySuggestions?: string[]
+  /** valores iniciais para um novo lançamento (ex.: criado a partir de uma linha do extrato) */
+  initial?: Partial<FormState> & { settled_date?: string; settled_amount?: number }
   onClose: () => void
+  /** chamado com o id do registro salvo */
+  onSaved?: (id: string) => void | Promise<void>
 }) {
-  const cfg = CONFIG[kind]
+  const cfg = ACCOUNTS_CONFIG[kind]
   const toast = useToast()
+  const bu = useBusinessUnit()
   const [form, setForm] = useState<FormState>(() => ({
-    description: row?.description ?? '',
-    party: row?.party ?? '',
-    client_id: row?.client_id ?? '',
-    category_id: row?.category_id ?? '',
-    amount: row?.amount ?? null,
-    competence_date: row?.competence_date ?? todayISO(),
-    due_date: row?.due_date ?? '',
-    payment_method: row?.payment_method ?? '',
-    notes: row?.notes ?? '',
+    description: row?.description ?? initial?.description ?? '',
+    party: row?.party ?? initial?.party ?? '',
+    party_id: row?.party_id ?? initial?.party_id ?? null,
+    client_id: row?.client_id ?? initial?.client_id ?? '',
+    category_id: row?.category_id ?? initial?.category_id ?? '',
+    subcategory: row?.subcategory ?? initial?.subcategory ?? '',
+    amount: row?.amount ?? initial?.amount ?? null,
+    competence_date: row?.competence_date ?? initial?.competence_date ?? todayISO(),
+    due_date: row?.due_date ?? initial?.due_date ?? '',
+    payment_method: row?.payment_method ?? initial?.payment_method ?? '',
+    notes: row?.notes ?? initial?.notes ?? '',
+    business_unit_id: row ? (row.business_unit_id ?? '') : (initial?.business_unit_id ?? bu.selectedId ?? ''),
+    cost_center_id: row?.cost_center_id ?? initial?.cost_center_id ?? '',
+    bank_account_id: row?.bank_account_id ?? initial?.bank_account_id ?? '',
   }))
   const [errors, setErrors] = useState<FormErrors>({})
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
     setErrors((e) => ({ ...e, [k]: undefined }))
   }
+  const unitRequired = bu.hasUnits
+  const hasSubcategory = SUBCATEGORY_ON_ACCOUNTS
 
   const companyId = useActiveCompanyId()
   const mut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
-    if (row) return unwrap(await supabase.from(cfg.table).update(payload).eq('id', row.id))
+    if (row) {
+      unwrap(await supabase.from(cfg.table).update(payload).eq('id', row.id))
+      return row.id
+    }
     // company_id explícito: o admin não tem empresa no perfil (default current_company_id() = null)
     if (!companyId) throw new Error('Nenhuma empresa selecionada.')
-    return unwrap(await supabase.from(cfg.table).insert({ ...payload, company_id: companyId }))
+    const created = unwrap<{ id: string }>(
+      await supabase.from(cfg.table).insert({ ...payload, company_id: companyId }).select('id').single(),
+    )
+    return created.id
   }, FINANCE_KEYS)
 
   function validate(): FormErrors {
@@ -660,6 +712,7 @@ function AccountFormModal({
     else if (form.amount > 999_999_999_999) e.amount = 'Valor muito alto.'
     if (!DATE_RE.test(form.competence_date)) e.competence_date = 'Informe a data de competência.'
     if (!DATE_RE.test(form.due_date)) e.due_date = 'Informe a data de vencimento.'
+    if (unitRequired && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade.'
     return e
   }
 
@@ -671,16 +724,27 @@ function AccountFormModal({
     const payload: Record<string, unknown> = {
       description: form.description.trim(),
       [cfg.partyField]: form.party.trim() || null,
+      party_id: form.party_id || null,
       category_id: form.category_id || null,
       amount: form.amount,
       competence_date: form.competence_date,
       due_date: form.due_date,
       payment_method: form.payment_method || null,
       notes: form.notes.trim() || null,
+      business_unit_id: form.business_unit_id || null,
+      cost_center_id: form.cost_center_id || null,
+      bank_account_id: form.bank_account_id || null,
     }
+    // subcategoria: coluna opcional (só existe se o banco tiver a coluna)
+    if (hasSubcategory) payload.subcategory = form.subcategory.trim() || null
     if (cfg.withClient) payload.client_id = form.client_id || null
+    if (!row && initial?.settled_date) {
+      payload[cfg.settledDateField] = initial.settled_date
+      payload[cfg.settledAmountField] = initial.settled_amount ?? form.amount
+    }
     try {
-      await mut.mutateAsync(payload)
+      const id = await mut.mutateAsync(payload)
+      await onSaved?.(id)
       toast.success(row ? 'Lançamento atualizado.' : 'Lançamento criado.')
       onClose()
     } catch (err) {
@@ -719,11 +783,18 @@ function AccountFormModal({
           error={errors.description}
           onChange={(e) => set('description', e.target.value)}
         />
-        <Input
+        <PartyCombobox
           label={cfg.partyLabel}
-          value={form.party}
-          onChange={(e) => set('party', e.target.value)}
+          text={form.party}
+          partyId={form.party_id}
+          onChange={({ text, partyId }) => setForm((f) => ({ ...f, party: text, party_id: partyId }))}
           placeholder={kind === 'pagar' ? 'Ex.: Loja de materiais' : 'Ex.: Nome do cliente'}
+        />
+        <BusinessUnitSelect
+          value={form.business_unit_id}
+          required={unitRequired}
+          error={errors.business_unit_id}
+          onChange={(id) => set('business_unit_id', id)}
         />
         <Select
           label="Categoria"
@@ -732,10 +803,24 @@ function AccountFormModal({
           placeholder="Sem categoria"
           options={categories.map((c) => ({ value: c.id, label: c.name }))}
         />
+        {hasSubcategory && (
+          <SubcategoryInput
+            value={form.subcategory}
+            onChange={(v) => set('subcategory', v)}
+            suggestions={subcategorySuggestions}
+          />
+        )}
+        <CostCenterSelect
+          value={form.cost_center_id}
+          hint={kind === 'pagar' ? 'Obras: custo da empresa alocado na obra (não abate o caixa do cliente).' : undefined}
+          onChange={(id, cc) => {
+            set('cost_center_id', id)
+            if (cc?.business_unit_id && !form.business_unit_id) set('business_unit_id', cc.business_unit_id)
+          }}
+        />
         {cfg.withClient && (
           <Select
             label="Vincular a cliente / obra"
-            containerClassName="sm:col-span-2"
             value={form.client_id}
             hint="Opcional: associa o recebimento a uma obra cadastrada."
             onChange={(e) => {
@@ -757,6 +842,23 @@ function AccountFormModal({
           error={errors.amount}
           onValueChange={(v) => set('amount', v)}
         />
+        <Input
+          type="date"
+          label="Vencimento"
+          required
+          value={form.due_date}
+          error={errors.due_date}
+          onChange={(e) => set('due_date', e.target.value)}
+        />
+        <Input
+          type="date"
+          label="Competência"
+          required
+          value={form.competence_date}
+          error={errors.competence_date}
+          hint="Data do fato gerador (usada na DRE)."
+          onChange={(e) => set('competence_date', e.target.value)}
+        />
         <Select
           label="Forma de pagamento"
           value={form.payment_method}
@@ -772,23 +874,7 @@ function AccountFormModal({
             <option value={form.payment_method}>{form.payment_method}</option>
           )}
         </Select>
-        <Input
-          type="date"
-          label="Competência"
-          required
-          value={form.competence_date}
-          error={errors.competence_date}
-          hint="Data do fato gerador (usada na DRE)."
-          onChange={(e) => set('competence_date', e.target.value)}
-        />
-        <Input
-          type="date"
-          label="Vencimento"
-          required
-          value={form.due_date}
-          error={errors.due_date}
-          onChange={(e) => set('due_date', e.target.value)}
-        />
+        <BankAccountSelect value={form.bank_account_id} onChange={(id) => set('bank_account_id', id)} />
         <Textarea
           label="Observações"
           containerClassName="sm:col-span-2"
@@ -796,6 +882,11 @@ function AccountFormModal({
           maxLength={1000}
           onChange={(e) => set('notes', e.target.value)}
         />
+        {!row && initial?.settled_date && (
+          <p className="text-xs text-muted sm:col-span-2">
+            Será registrada como {cfg.settledLabel.toLowerCase()} em {formatDate(initial.settled_date)}.
+          </p>
+        )}
         {row && row.status === cfg.settledStatus && (
           <p className="text-xs text-muted sm:col-span-2">
             Esta conta já está {cfg.settledLabel.toLowerCase()} em {formatDate(row.settled_date)}. Para alterar a
@@ -811,12 +902,13 @@ function AccountFormModal({
 // Modal de baixa (pagar/receber)
 // ---------------------------------------------------------------------------
 
-function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: AccountRow; onClose: () => void }) {
-  const cfg = CONFIG[kind]
+export function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: AccountRow; onClose: () => void }) {
+  const cfg = ACCOUNTS_CONFIG[kind]
   const toast = useToast()
   const [date, setDate] = useState(todayISO())
   const [amount, setAmount] = useState<number | null>(row.amount)
   const [method, setMethod] = useState(row.payment_method ?? '')
+  const [bankAccountId, setBankAccountId] = useState(row.bank_account_id ?? '')
   const [errors, setErrors] = useState<{ date?: string; amount?: string }>({})
 
   const mut = useInvalidatingMutation(async () => {
@@ -827,6 +919,8 @@ function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: AccountR
           [cfg.settledDateField]: date,
           [cfg.settledAmountField]: amount,
           payment_method: method || null,
+          // só envia a conta quando escolhida (compatível com bancos sem a coluna V2)
+          ...(bankAccountId ? { bank_account_id: bankAccountId } : {}),
         })
         .eq('id', row.id),
     )
@@ -914,6 +1008,11 @@ function SettleModal({ kind, row, onClose }: { kind: AccountsKind; row: AccountR
           options={[...PAYMENT_METHODS, ...(method && !(PAYMENT_METHODS as readonly string[]).includes(method) ? [method] : [])].map(
             (m) => ({ value: m, label: m }),
           )}
+        />
+        <BankAccountSelect
+          label={kind === 'pagar' ? 'Conta de saída' : 'Conta de entrada'}
+          value={bankAccountId}
+          onChange={setBankAccountId}
         />
       </form>
     </Modal>

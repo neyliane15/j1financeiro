@@ -236,6 +236,8 @@ export interface ReportParams {
   p_start: ISODate
   p_end: ISODate
   p_company_id?: UUID | null
+  /** V2: unidade de negócio (null = todas) */
+  p_business_unit_id?: UUID | null
 }
 
 export interface CashFlowRow {
@@ -290,6 +292,13 @@ export interface CompanyDashboard {
   qtd_vencidos_pagar?: number
   /** quantidade de contas a receber vencidas (extra do backend) */
   qtd_vencidos_receber?: number
+  /** V2 (§8): alertas diários */
+  vence_hoje_pagar?: number
+  qtd_vence_hoje_pagar?: number
+  vence_hoje_receber?: number
+  qtd_vence_hoje_receber?: number
+  pendentes_7d_pagar?: number
+  qtd_pendentes_7d_pagar?: number
 }
 
 export type RpcName =
@@ -315,7 +324,7 @@ export interface RpcArgs {
   rpc_dre: ReportParams
   rpc_dre_summary: ReportParams
   rpc_dre_vs_cash: ReportParams
-  rpc_company_dashboard: { p_company_id?: UUID | null }
+  rpc_company_dashboard: { p_company_id?: UUID | null; p_business_unit_id?: UUID | null }
 }
 
 // ---------- Edge Function admin-users ----------
@@ -350,3 +359,192 @@ export interface CreateCompanyUserResponse {
   company_id: UUID
   user_id: UUID
 }
+
+// ---------- V2 (docs/CONTRATO_V2.md) — Frontend A ----------
+export interface BusinessUnit {
+  id: UUID
+  company_id: UUID
+  name: string
+  description: string | null
+  color: string | null
+  active: boolean
+  created_at: Timestamp
+}
+
+export type CostCenterKind = 'empresa' | 'obra'
+export interface CostCenter {
+  id: UUID
+  company_id: UUID
+  name: string
+  kind: CostCenterKind
+  client_id: UUID | null
+  business_unit_id: UUID | null
+  active: boolean
+  created_at: Timestamp
+}
+
+export type PartyType = 'fornecedor' | 'colaborador' | 'prestador'
+export interface Party {
+  id: UUID
+  company_id: UUID
+  type: PartyType
+  name: string
+  document: string | null
+  email: string | null
+  phone: string | null
+  pix_key: string | null
+  bank_name: string | null
+  agency: string | null
+  account_number: string | null
+  role: string | null
+  notes: string | null
+  active: boolean
+  created_at: Timestamp
+}
+
+export interface BankAccount {
+  id: UUID
+  company_id: UUID
+  business_unit_id: UUID | null
+  name: string
+  bank_name: string | null
+  agency: string | null
+  account_number: string | null
+  pix_key: string | null
+  initial_balance: number
+  initial_balance_date: ISODate
+  active: boolean
+  created_at: Timestamp
+}
+
+/** Colunas V2 comuns a contas a pagar/receber e lançamentos avulsos (todas opcionais/nulas). */
+export interface AccountV2Fields {
+  business_unit_id?: UUID | null
+  cost_center_id?: UUID | null
+  bank_account_id?: UUID | null
+  party_id?: UUID | null
+  subcategory?: string | null
+  /** contas a pagar: obra (preenchido pelo centro de custo de obra) */
+  client_id?: UUID | null
+  /** views: vence hoje e em aberto */
+  vence_hoje?: boolean | null
+  /** views: dias de atraso (0 se em dia) */
+  dias_atraso?: number | null
+}
+
+export interface BankTransfer {
+  id: UUID
+  company_id: UUID
+  from_account_id: UUID
+  to_account_id: UUID
+  transfer_date: ISODate
+  amount: number
+  description: string | null
+  created_by: UUID | null
+  created_at: Timestamp
+}
+
+export type StatementLineStatus = 'pendente' | 'conciliado' | 'ignorado'
+export type ReconciliationKind = 'payable' | 'receivable' | 'cash_transaction' | 'transfer'
+export interface BankStatementLine {
+  id: UUID
+  company_id: UUID
+  bank_account_id: UUID
+  line_date: ISODate
+  description: string
+  /** positivo = crédito, negativo = débito */
+  amount: number
+  fitid: string | null
+  document: string | null
+  balance: number | null
+  import_batch: UUID | null
+  status: StatementLineStatus
+  matched_kind: ReconciliationKind | null
+  matched_id: UUID | null
+  reconciled_at: Timestamp | null
+  reconciled_by: UUID | null
+  created_at: Timestamp
+}
+
+export interface BankAccountBalance {
+  bank_account_id: UUID
+  company_id: UUID
+  name: string
+  bank_name: string | null
+  business_unit_id: UUID | null
+  saldo_sistema: number
+  saldo_extrato: number
+  diferenca: number
+  linhas_pendentes: number
+  ultima_importacao: Timestamp | ISODate | null
+}
+
+export interface ReconciliationSuggestion {
+  line_id: UUID
+  kind: ReconciliationKind
+  record_id: UUID
+  record_date: ISODate
+  description: string | null
+  party: string | null
+  amount: number
+  score: number
+}
+
+// =====================================================================
+// V2 (docs/CONTRATO_V2.md) — Cadastros, status da obra, caixinha planilha
+// (adições: interfaces abaixo fazem "merge" com as de cima)
+// =====================================================================
+export type ClientStatus = 'ativo' | 'em_andamento' | 'concluido' | 'inativo'
+export const CLIENT_STATUS_LABEL: Record<ClientStatus, string> = {
+  ativo: 'Ativo',
+  em_andamento: 'Em andamento',
+  concluido: 'Concluído',
+  inativo: 'Inativo',
+}
+export const CLIENT_STATUS_ORDER: ClientStatus[] = ['em_andamento', 'ativo', 'concluido', 'inativo']
+
+export const PARTY_TYPE_LABEL: Record<PartyType, string> = {
+  fornecedor: 'Fornecedor',
+  colaborador: 'Colaborador',
+  prestador: 'Prestador de serviço',
+}
+
+/** obra_costs_view */
+export interface ObraCost {
+  client_id: UUID
+  company_id: UUID
+  total_caixinha_saidas: number
+  total_custos_j1: number
+  custos_j1_pagos: number
+  custo_total_obra: number
+  total_aportes: number
+}
+
+export interface Client {
+  status: ClientStatus
+  obra_name: string | null
+  start_date: ISODate | null
+  end_date: ISODate | null
+  cash_number: string | null
+  business_unit_id: UUID | null
+}
+
+export interface ClientView {
+  custos_j1?: number
+  custo_total_obra?: number
+}
+
+export interface ClientCashEntry {
+  party_id: UUID | null
+  supplier: string | null
+  subcategory: string | null
+  payment_method: string | null
+  notes: string | null
+}
+
+export interface BudgetItem {
+  party_id: UUID | null
+  subcategory: string | null
+  payment_method: string | null
+}
+

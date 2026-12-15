@@ -41,6 +41,7 @@ import { formatBRL, formatPercent, monthLongLabel } from '@/lib/format'
 import { usePeriod } from '@/hooks/usePeriod'
 import { unwrap, useRpc } from '@/hooks/useSupabaseQuery'
 import { useAuth } from '@/contexts/AuthContext'
+import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
 
 /** Movimento mínimo de uma conta (pagar ou receber) para conciliar competência x caixa. */
 interface Mov {
@@ -204,6 +205,7 @@ export default function Comparativo() {
 
   return (
     <div className="space-y-5">
+      <BusinessUnitSwitcher />
       <PageHeader
         title="DRE x Fluxo de Caixa"
         subtitle="Compare o resultado econômico (competência) com a geração de caixa (pagamentos e recebimentos)"

@@ -28,10 +28,10 @@ async function addCash(page: Page, type: 'Entrada' | 'Saída', date: string, val
 
 /** Linhas da tabela do caixa (sem a coluna de ações). */
 async function cashRows(page: Page) {
-  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Caixa' }) })
+  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Saldo' }) })
   const rows = table.locator('tbody tr')
   const out: string[][] = []
-  for (let i = 0; i < (await rows.count()); i++) out.push((await rowCells(rows.nth(i))).slice(0, 7))
+  for (let i = 0; i < (await rows.count()); i++) out.push((await rowCells(rows.nth(i))).slice(0, 9))
   return out
 }
 
@@ -65,12 +65,15 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
     await addCash(page, 'Saída', '2025-01-10', '150000', 'Mão de obra', 'Pedreiro')
     await addCash(page, 'Entrada', '2025-01-20', '200000', 'Aporte', 'Segundo aporte')
 
-    const headers = await page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Caixa' }) }).locator('thead th').allInnerTexts()
-    expect(headers.slice(0, 7).map((h) => h.trim())).toEqual(['Data', 'Categoria', 'Descrição', 'Entrada', 'Saída', 'Valor', 'Caixa'])
+    // layout da planilha (V2): Data · Favorecido · Categoria · Sub-categoria · Descrição · Pgto · Crédito · Débito · Saldo
+    const headers = await page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Saldo' }) }).locator('thead th').allInnerTexts()
+    expect(headers.slice(0, 9).map((h) => h.trim())).toEqual([
+      'Data', 'Favorecido (Fornecedor)', 'Categoria', 'Sub-categoria', 'Descrição', 'Pgto', 'Crédito', 'Débito', 'Saldo',
+    ])
     await expect.poll(() => cashRows(page)).toEqual([
-      ['05/01/2025', 'Aporte', 'Aporte inicial', 'R$ 10.000,00', '—', '+R$ 10.000,00', 'R$ 10.000,00'],
-      ['10/01/2025', 'Mão de obra', 'Pedreiro', '—', 'R$ 1.500,00', '−R$ 1.500,00', 'R$ 8.500,00'],
-      ['20/01/2025', 'Aporte', 'Segundo aporte', 'R$ 2.000,00', '—', '+R$ 2.000,00', 'R$ 10.500,00'],
+      ['05/01/2025', '—', 'Aporte', '—', 'Aporte inicial', '—', 'R$ 10.000,00', '—', 'R$ 10.000,00'],
+      ['10/01/2025', '—', 'Mão de obra', '—', 'Pedreiro', '—', '—', 'R$ 1.500,00', 'R$ 8.500,00'],
+      ['20/01/2025', '—', 'Aporte', '—', 'Segundo aporte', '—', 'R$ 2.000,00', '—', 'R$ 10.500,00'],
     ])
 
     // edita a saída manual
@@ -104,8 +107,8 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
     await page.goto(`${clientUrl}/caixa`)
     const budgetRow = page.getByRole('row', { name: /Orçamento: Cimento CP-II/ })
     await expect(budgetRow).toBeVisible()
-    expect((await rowCells(budgetRow)).slice(0, 7)).toEqual([
-      '15/01/2025', 'Material', 'Orçamento: Cimento CP-II Orçamento', '—', 'R$ 355,00', '−R$ 355,00', 'R$ 8.445,00',
+    expect((await rowCells(budgetRow)).slice(0, 9)).toEqual([
+      '15/01/2025', '—', 'MATERIAL', '—', 'Orçamento: Cimento CP-II Orçamento', '—', '—', 'R$ 355,00', 'R$ 8.445,00',
     ])
     await expect(budgetRow.getByRole('link', { name: 'Orçamento' })).toBeVisible()
     await expect(budgetRow.getByRole('button', { name: /Editar lançamento \(bloqueado/ })).toBeDisabled()
@@ -194,11 +197,16 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
     expect(download.suggestedFilename()).toMatch(/^prumo-caixa-obra-residencial-e2e-\d{4}-\d{2}-\d{2}\.csv$/)
     const csv = readFileSync((await download.path())!, 'utf8')
     expect(csv.charCodeAt(0)).toBe(0xfeff)
-    expect(csv.slice(1).split('\r\n')).toEqual([
-      'Data;Categoria;Descrição;Entrada;Saída;Valor;Caixa',
-      '05/01/2025;Aporte;Aporte inicial;10.000,00;;10.000,00;10.000,00',
-      '10/01/2025;Mão de obra;Pedreiro;;1.200,00;-1.200,00;8.800,00',
-      '20/01/2025;Aporte;Segundo aporte;2.000,00;;2.000,00;10.800,00',
+    // layout da planilha "RESUMO DE CAIXA DE OBRA" (título + cabeçalho + lançamentos + total)
+    const lines = csv.slice(1).split('\r\n')
+    expect(lines[0]).toBe('RESUMO DE CAIXA DE OBRA')
+    expect(lines[1]).toMatch(/^CLIENTE:;Obra Residencial E2E;;OBRA:;/)
+    expect(lines.slice(4)).toEqual([
+      'DATA;FAVORECIDO;CATEGORIA;SUB-CATEGORIA;DESCRIÇÃO;PGTº;CRÉDITO;DÉBITO;SALDO;OBSERVAÇÃO',
+      '05/01/2025;;Aporte;;Aporte inicial;;10.000,00;;10.000,00;',
+      '10/01/2025;;Mão de obra;;Pedreiro;;;1.200,00;8.800,00;',
+      '20/01/2025;;Aporte;;Segundo aporte;;2.000,00;;10.800,00;',
+      ';;;;TOTAL;;12.000,00;1.200,00;10.800,00;',
       '',
     ])
 

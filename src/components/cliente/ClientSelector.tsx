@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Users } from 'lucide-react'
 import { rememberClient } from '@/components/layout/nav'
-import type { ClientView } from '@/lib/types'
+import { CLIENT_STATUS_LABEL, CLIENT_STATUS_ORDER, type ClientView } from '@/lib/types'
+import { clientStatus } from './status'
 
 export interface ClientSelectorProps {
   clients: ClientView[]
@@ -15,8 +16,15 @@ export interface ClientSelectorProps {
 export function ClientSelector({ clients, currentId, section }: ClientSelectorProps) {
   const navigate = useNavigate()
   const { search } = useLocation()
-  const sorted = useMemo(
-    () => [...clients].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'pt-BR')),
+  // agrupado por status: Em andamento, Ativo, Concluído, Inativo
+  const groups = useMemo(
+    () =>
+      CLIENT_STATUS_ORDER.map((st) => ({
+        status: st,
+        items: clients
+          .filter((c) => clientStatus(c) === st)
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      })).filter((g) => g.items.length > 0),
     [clients],
   )
   return (
@@ -31,11 +39,15 @@ export function ClientSelector({ clients, currentId, section }: ClientSelectorPr
         }}
         className="min-w-0 max-w-[260px] cursor-pointer appearance-none truncate bg-transparent font-medium focus:outline-none"
       >
-        {sorted.map((c) => (
-          <option key={c.id} value={c.id} className="bg-card">
-            {c.name}
-            {!c.active ? ' (inativo)' : ''}
-          </option>
+        {groups.map((g) => (
+          <optgroup key={g.status} label={CLIENT_STATUS_LABEL[g.status]} className="bg-card">
+            {g.items.map((c) => (
+              <option key={c.id} value={c.id} className="bg-card">
+                {c.name}
+                {c.obra_name ? ` — ${c.obra_name}` : ''}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <ChevronDown size={15} className="pointer-events-none absolute right-4 text-muted" aria-hidden="true" />

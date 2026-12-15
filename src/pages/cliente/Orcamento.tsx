@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ClipboardList, Pencil, Plus, Search, ShoppingCart, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Lock, Pencil, Plus, Search, ShoppingCart, Trash2, Wallet } from 'lucide-react'
 import {
   Button,
   Card,
@@ -32,6 +32,7 @@ import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { useBudgetItems, useInvalidateCliente } from '@/components/cliente/queries'
 import { useClientRoute } from '@/components/cliente/useClientRoute'
+import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
 import { matchesSearch, pct } from '@/components/cliente/utils'
 import { formatBRL, formatDate, formatPercent } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
@@ -106,12 +107,17 @@ export default function Orcamento() {
     [items],
   )
 
+  const subcategories = useMemo(
+    () => Array.from(new Set(items.map((i) => i.subcategory).filter((x): x is string => !!x))),
+    [items],
+  )
+
   const filtered = useMemo(
     () =>
       items.filter(
         (i) =>
           (status === 'todos' || i.status === status) &&
-          matchesSearch(search, i.description, i.category, i.supplier, i.notes),
+          matchesSearch(search, i.description, i.category, i.subcategory, i.supplier, i.payment_method, i.notes),
       ),
     [items, status, search],
   )
@@ -129,6 +135,7 @@ export default function Orcamento() {
     )
   if (!client) return <ClientNotFound title="Orçamento" />
 
+  const readOnly = isReadOnlyClient(client)
   const consumed = pct(kpis.comprado, kpis.orcado)
   const saldo = client.saldo
 
@@ -190,12 +197,17 @@ export default function Orcamento() {
             >
               <Wallet size={16} /> Caixa
             </Link>
-            <Button icon={<Plus size={16} />} onClick={openNew}>
-              Novo item
-            </Button>
+            {!readOnly && (
+              <Button icon={<Plus size={16} />} onClick={openNew}>
+                Novo item
+              </Button>
+            )}
           </>
         }
       />
+
+      <ReadOnlyBanner client={client} />
+      <ObraPlanilhaHeader client={client} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
@@ -335,11 +347,17 @@ export default function Orcamento() {
           <EmptyState
             icon={<ClipboardList size={22} />}
             title="Orçamento vazio"
-            description="Adicione materiais, serviços e mão de obra. Itens marcados como comprados abatem no caixa do cliente."
+            description={
+              readOnly
+                ? 'Esta obra não tem itens de orçamento.'
+                : 'Adicione materiais, serviços e mão de obra. Itens marcados como comprados abatem no caixa do cliente.'
+            }
             action={
-              <Button icon={<Plus size={16} />} onClick={openNew}>
-                Novo item
-              </Button>
+              readOnly ? undefined : (
+                <Button icon={<Plus size={16} />} onClick={openNew}>
+                  Novo item
+                </Button>
+              )
             }
           />
         ) : (
@@ -349,7 +367,9 @@ export default function Orcamento() {
                 <TH>Data</TH>
                 <TH>Item</TH>
                 <TH>Categoria</TH>
+                <TH>Sub-categoria</TH>
                 <TH>Fornecedor</TH>
+                <TH>Pgto</TH>
                 <TH align="right">Qtd</TH>
                 <TH align="right">Valor unit.</TH>
                 <TH align="right">Total</TH>
@@ -361,7 +381,7 @@ export default function Orcamento() {
             </THead>
             <TBody>
               {filtered.length === 0 ? (
-                <TEmpty colSpan={9}>Nenhum item corresponde aos filtros.</TEmpty>
+                <TEmpty colSpan={11}>Nenhum item corresponde aos filtros.</TEmpty>
               ) : (
                 filtered.map((i) => (
                   <TR key={i.id} className={cn(i.status === 'cancelado' && 'text-muted')}>
@@ -373,7 +393,24 @@ export default function Orcamento() {
                       {i.notes && <span className="mt-0.5 block text-xs text-muted">{i.notes}</span>}
                     </TD>
                     <TD className="whitespace-nowrap">{i.category}</TD>
-                    <TD className="whitespace-nowrap">{i.supplier || <span className="text-muted">—</span>}</TD>
+                    <TD className="whitespace-nowrap">{i.subcategory || <span className="text-muted">—</span>}</TD>
+                    <TD className="whitespace-nowrap">
+                      {i.supplier ? (
+                        <span>
+                          {i.supplier}
+                          {i.party_id && (
+                            <span
+                              className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-brand align-middle"
+                              title="Vinculado ao cadastro"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </TD>
+                    <TD className="whitespace-nowrap">{i.payment_method || <span className="text-muted">—</span>}</TD>
                     <TD numeric>{fmtQty(i.quantity)}</TD>
                     <TD numeric>{formatBRL(i.unit_price)}</TD>
                     <TD numeric className={cn('font-semibold', i.status === 'cancelado' && 'line-through')}>
@@ -383,6 +420,11 @@ export default function Orcamento() {
                       <StatusBadge status={i.status} />
                     </TD>
                     <TD align="right" className="whitespace-nowrap">
+                      {readOnly ? (
+                        <span title="Obra somente leitura" className="text-muted">
+                          <Lock size={14} aria-label="Somente leitura" />
+                        </span>
+                      ) : (
                       <div className="inline-flex items-center gap-1">
                         {i.status === 'orcado' && (
                           <Button
@@ -414,6 +456,7 @@ export default function Orcamento() {
                           className="hover:border-negative/50 hover:text-negative"
                         />
                       </div>
+                      )}
                     </TD>
                   </TR>
                 ))
@@ -422,7 +465,7 @@ export default function Orcamento() {
             {filtered.length > 0 && (
               <TFoot>
                 <tr>
-                  <TD colSpan={6} className="text-muted">
+                  <TD colSpan={8} className="text-muted">
                     Total {status === 'todos' && !search ? '' : '(filtrado) '}— exceto cancelados
                   </TD>
                   <TD numeric>{formatBRL(filteredTotal)}</TD>
@@ -441,6 +484,7 @@ export default function Orcamento() {
         item={editing}
         categories={categories}
         suppliers={suppliers}
+        subcategories={subcategories}
       />
 
       <ConfirmDialog

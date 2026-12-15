@@ -15,15 +15,29 @@ export * from './stack/config.mjs'
  * qualquer console.error / pageerror não previsto falha o teste.
  * Use `consoleGuard.allow(/regex/)` para erros esperados (ex.: 400 do login inválido).
  */
-export const test = base.extend<{ consoleGuard: { allow: (re: RegExp) => void } }>({
+export const test = base.extend<{
+  consoleGuard: { allow: (re: RegExp) => void }
+  /**
+   * Fecha automaticamente o modal "Resumo do dia" (abre 1x/dia no Dashboard quando há contas
+   * hoje/atrasadas) se ele bloquear uma ação. Desligue com `test.use({ autoDismissDailySummary: false })`.
+   */
+  autoDismissDailySummary: boolean
+}>({
+  autoDismissDailySummary: [true, { option: true }],
   consoleGuard: [
-    async ({ page }, use) => {
+    async ({ page, autoDismissDailySummary }, use) => {
       const errors: string[] = []
       const allowed: RegExp[] = []
       page.on('console', (m) => {
         if (m.type() === 'error') errors.push(`${m.text()} @ ${m.location().url}`)
       })
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+      if (autoDismissDailySummary) {
+        const summary = page.getByRole('dialog', { name: 'Resumo do dia' })
+        await page.addLocatorHandler(summary, async () => {
+          await summary.getByRole('button', { name: 'Entendi' }).click()
+        })
+      }
       await use({ allow: (re) => allowed.push(re) })
       const unexpected = errors.filter((e) => !allowed.some((r) => r.test(e)))
       expect(unexpected, 'Erros inesperados no console do navegador').toEqual([])

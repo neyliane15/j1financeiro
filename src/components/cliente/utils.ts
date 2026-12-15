@@ -1,3 +1,6 @@
+import { differenceInCalendarDays, intervalToDuration } from 'date-fns'
+import { parseISODate } from '@/lib/format'
+
 /** Remove acentos e baixa a caixa (para buscas). */
 export function normalizeText(t: string | null | undefined): string {
   return (t ?? '')
@@ -72,3 +75,19 @@ export function formatPhone(raw: string): string {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** "245 dias", "8 meses e 12 dias", "1 ano e 2 meses". */
+export function durationLabel(start: string | null, end: string | null): string | null {
+  const a = parseISODate(start)
+  const b = parseISODate(end)
+  if (!a || !b || b < a) return null
+  const days = differenceInCalendarDays(b, a)
+  if (days < 60) return `${days} dia${days === 1 ? '' : 's'}`
+  const d = intervalToDuration({ start: a, end: b })
+  const parts: string[] = []
+  if (d.years) parts.push(`${d.years} ano${d.years > 1 ? 's' : ''}`)
+  if (d.months) parts.push(`${d.months} ${d.months > 1 ? 'meses' : 'mês'}`)
+  if (!d.years && d.days) parts.push(`${d.days} dia${d.days > 1 ? 's' : ''}`)
+  return parts.join(' e ')
+}
+

@@ -74,7 +74,7 @@ for (const kind of ['pagar', 'receber'] as const) {
     // criar
     await d.getByLabel(/^Descrição/).fill(desc)
     await d.getByLabel(new RegExp(`^${cfg.party}$`)).fill('Parceiro XPTO')
-    await d.getByLabel('Categoria').selectOption({ label: cfg.category })
+    await d.getByLabel('Categoria', { exact: true }).selectOption({ label: cfg.category })
     await d.getByLabel(/^Valor/).fill('150000')
     await expect(d.getByLabel(/^Valor/)).toHaveValue('1.500,00')
     await d.getByLabel(/^Competência/).fill(TODAY)
@@ -84,7 +84,7 @@ for (const kind of ['pagar', 'receber'] as const) {
     await expect(d).toBeHidden()
 
     const row = page.getByRole('row', { name: new RegExp(desc) })
-    expect(await rowCells(row)).toEqual([br(due), desc, 'Parceiro XPTO', cfg.category, br(TODAY), 'R$ 1.500,00', 'Pendente', cfg.verb])
+    expect(await rowCells(row)).toEqual([`${br(due)} Comp. ${br(TODAY)}`, desc, 'Parceiro XPTO', '—', cfg.category, 'R$ 1.500,00', 'Pendente', cfg.verb])
 
     // editar
     await row.getByRole('button', { name: 'Editar' }).click()

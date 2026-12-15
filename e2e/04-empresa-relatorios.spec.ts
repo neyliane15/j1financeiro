@@ -69,13 +69,13 @@ test.describe.serial('Relatórios da empresa', () => {
     await d.getByLabel(/^Descrição/).fill('T2 campanha')
     await d.getByLabel(/^Data/).fill('2025-03-25')
     await d.getByLabel(/^Valor/).fill('25000')
-    await d.getByLabel('Categoria').selectOption({ label: 'Marketing' })
+    await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Marketing' })
     await d.getByRole('button', { name: 'Cadastrar' }).click()
     await expect(toast(page, 'Lançamento criado.')).toBeVisible()
 
     const avulsos = page.getByRole('table', { name: 'Lançamentos avulsos' })
-    expect(await rowCells(avulsos.getByRole('row', { name: /T2 campanha/ }))).toEqual(['25/03/2025', 'T2 campanha', 'Marketing', 'Saída', '−R$ 250,00', ''])
-    expect(await rowCells(avulsos.getByRole('row', { name: /T1 venda/ }))).toEqual(['20/03/2025', 'T1 venda avulsa', 'Vendas', 'Entrada', '+R$ 700,00', ''])
+    expect(await rowCells(avulsos.getByRole('row', { name: /T2 campanha/ }))).toEqual(['25/03/2025', 'T2 campanha', 'Marketing', '—', 'Saída', '−R$ 250,00', ''])
+    expect(await rowCells(avulsos.getByRole('row', { name: /T1 venda/ }))).toEqual(['20/03/2025', 'T1 venda avulsa', 'Vendas', '—', 'Entrada', '+R$ 700,00', ''])
 
     const t = page.getByRole('table', { name: 'Fluxo de caixa mensal' })
     await expect(t.getByRole('row', { name: /Março de 2025/ })).toContainText('R$ 7.300,00')

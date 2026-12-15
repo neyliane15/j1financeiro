@@ -4,18 +4,21 @@ import { Button } from '@/components/ui/Button'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
+import { PartyCombobox, type PartyValue } from '@/components/cadastros/PartyCombobox'
 import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { formatBRL, formatNumber, parseNumber, todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus, ClientView } from '@/lib/types'
-import { DEFAULT_CASH_CATEGORIES } from './CashEntryModal'
+import { DEFAULT_CASH_CATEGORIES, mergeSuggestions } from './CashEntryModal'
+import { DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
 import { useInvalidateCliente } from './queries'
 import { SegmentedControl } from './SegmentedControl'
 import { round2 } from './utils'
 
-export const DEFAULT_BUDGET_CATEGORIES = DEFAULT_CASH_CATEGORIES.filter((c) => c !== 'Aporte do cliente')
+export const DEFAULT_BUDGET_CATEGORIES = DEFAULT_CASH_CATEGORIES.filter((c) => c !== 'CRÉDITO')
 
 export interface BudgetItemModalProps {
   open: boolean
@@ -24,13 +27,16 @@ export interface BudgetItemModalProps {
   item?: BudgetItem | null
   categories: string[]
   suppliers: string[]
+  subcategories?: string[]
 }
 
 interface FormState {
   item_date: string
   description: string
   category: string
-  supplier: string
+  subcategory: string
+  party: PartyValue
+  payment_method: string
   quantity: string
   unit_price: number | null
   status: BudgetStatus
@@ -40,8 +46,10 @@ interface FormState {
 const blank = (): FormState => ({
   item_date: todayISO(),
   description: '',
-  category: 'Material',
-  supplier: '',
+  category: 'MATERIAL',
+  subcategory: '',
+  party: { partyId: null, name: '' },
+  payment_method: '',
   quantity: '1',
   unit_price: null,
   status: 'comprado',
@@ -51,11 +59,11 @@ const blank = (): FormState => ({
 const fmtQty = (q: number) =>
   new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(q)
 
-export function BudgetItemModal({ open, onClose, client, item, categories, suppliers }: BudgetItemModalProps) {
+export function BudgetItemModal({ open, onClose, client, item, categories, suppliers, subcategories = [] }: BudgetItemModalProps) {
   const toast = useToast()
   const invalidate = useInvalidateCliente()
   const catList = useId()
-  const supList = useId()
+  const subList = useId()
   const [form, setForm] = useState<FormState>(blank)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [saving, setSaving] = useState(false)
@@ -70,7 +78,9 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
             item_date: item.item_date,
             description: item.description,
             category: item.category,
-            supplier: item.supplier ?? '',
+            subcategory: item.subcategory ?? '',
+            party: { partyId: item.party_id ?? null, name: item.supplier ?? '' },
+            payment_method: item.payment_method ?? '',
             quantity: fmtQty(Number(item.quantity)),
             unit_price: Number(item.unit_price),
             status: item.status,
@@ -89,9 +99,9 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
   const qtyValid = Number.isFinite(qty) && qty > 0
   const total = qtyValid && form.unit_price !== null ? round2(qty * form.unit_price) : 0
 
-  const catSuggestions = Array.from(new Set([...DEFAULT_BUDGET_CATEGORIES, ...categories])).sort((a, b) =>
-    a.localeCompare(b, 'pt-BR'),
-  )
+  const catSuggestions = mergeSuggestions(DEFAULT_BUDGET_CATEGORIES, categories)
+  const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
+  const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
@@ -112,7 +122,10 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
       item_date: form.item_date,
       description: form.description.trim(),
       category: form.category.trim(),
-      supplier: form.supplier.trim() || null,
+      supplier: form.party.name.trim() || null,
+      party_id: form.party.partyId,
+      subcategory: form.subcategory.trim() || null,
+      payment_method: form.payment_method || null,
       quantity: qty,
       unit_price: round2(form.unit_price!),
       status: form.status,
@@ -224,20 +237,35 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
           ))}
         </datalist>
         <Input
-          label="Fornecedor"
-          list={supList}
-          containerClassName="sm:col-span-2"
-          value={form.supplier}
-          onChange={(e) => set('supplier', e.target.value)}
+          label="Sub-categoria"
+          list={subList}
+          value={form.subcategory}
+          onChange={(e) => set('subcategory', e.target.value)}
           autoComplete="off"
-          placeholder="Opcional"
-          maxLength={120}
+          maxLength={80}
+          placeholder="Ex.: FERRO, ACABAMENTO..."
         />
-        <datalist id={supList}>
-          {suppliers.map((s) => (
-            <option key={s} value={s} />
+        <datalist id={subList}>
+          {subSuggestions.map((c) => (
+            <option key={c} value={c} />
           ))}
         </datalist>
+        <Select
+          label="Forma de pagamento"
+          value={form.payment_method}
+          onChange={(e) => set('payment_method', e.target.value)}
+          placeholder="—"
+          options={payOptions.map((p) => ({ value: p, label: p }))}
+        />
+        <PartyCombobox
+          label="Fornecedor"
+          containerClassName="sm:col-span-2"
+          value={form.party}
+          onChange={(v) => set('party', v)}
+          types={['fornecedor', 'prestador', 'colaborador']}
+          freeSuggestions={suppliers}
+          placeholder="Opcional — busque no cadastro ou digite"
+        />
         <Input
           label="Quantidade"
           required

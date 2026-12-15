@@ -3,6 +3,9 @@ import { Button } from '@/components/ui/Button'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import { Select } from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
+import { PartyCombobox, type PartyValue } from '@/components/cadastros/PartyCombobox'
 import { useToast } from '@/components/ui/Toast'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { todayISO } from '@/lib/format'
@@ -10,16 +13,22 @@ import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { CashType, ClientCashView, ClientView } from '@/lib/types'
 import { useInvalidateCliente } from './queries'
 import { SegmentedControl } from './SegmentedControl'
+import { DEFAULT_CASH_CATEGORIES_V2, DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
 
-export const DEFAULT_CASH_CATEGORIES = [
-  'Aporte do cliente',
-  'Material',
-  'Mão de obra',
-  'Serviços',
-  'Equipamentos',
-  'Taxas',
-  'Outros',
-]
+/** Categorias padrão (planilha RESUMO DE CAIXA DE OBRA). */
+export const DEFAULT_CASH_CATEGORIES = DEFAULT_CASH_CATEGORIES_V2
+
+/** Junta sugestões padrão + já usadas, sem repetir (ignora caixa/acentos). */
+export function mergeSuggestions(defaults: string[], used: (string | null | undefined)[]): string[] {
+  const seen = new Map<string, string>()
+  for (const v of [...defaults, ...used]) {
+    const t = (v ?? '').trim()
+    if (!t) continue
+    const k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    if (!seen.has(k)) seen.set(k, t)
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
 
 export interface CashEntryModalProps {
   open: boolean
@@ -28,21 +37,42 @@ export interface CashEntryModalProps {
   entry?: ClientCashView | null
   /** categorias já usadas (sugestões) */
   categories: string[]
+  /** subcategorias já usadas (sugestões) */
+  subcategories?: string[]
+  /** favorecidos já usados em texto livre (sugestões) */
+  suppliers?: string[]
 }
 
 interface FormState {
   entry_date: string
   category: string
+  subcategory: string
   description: string
   type: CashType
   amount: number | null
+  party: PartyValue
+  payment_method: string
+  notes: string
 }
 
-export function CashEntryModal({ open, onClose, client, entry, categories }: CashEntryModalProps) {
+const blankForm = (): FormState => ({
+  entry_date: todayISO(),
+  category: '',
+  subcategory: '',
+  description: '',
+  type: 'entrada',
+  amount: null,
+  party: { partyId: null, name: '' },
+  payment_method: '',
+  notes: '',
+})
+
+export function CashEntryModal({ open, onClose, client, entry, categories, subcategories = [], suppliers = [] }: CashEntryModalProps) {
   const toast = useToast()
   const invalidate = useInvalidateCliente()
   const listId = useId()
-  const [form, setForm] = useState<FormState>({ entry_date: todayISO(), category: '', description: '', type: 'entrada', amount: null })
+  const subListId = useId()
+  const [form, setForm] = useState<FormState>(blankForm)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [saving, setSaving] = useState(false)
   const editing = !!entry
@@ -55,11 +85,15 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
         ? {
             entry_date: entry.entry_date,
             category: entry.category,
+            subcategory: entry.subcategory ?? '',
             description: entry.description ?? '',
             type: entry.type,
             amount: Number(entry.amount),
+            party: { partyId: entry.party_id ?? null, name: entry.supplier ?? '' },
+            payment_method: entry.payment_method ?? '',
+            notes: entry.notes ?? '',
           }
-        : { entry_date: todayISO(), category: '', description: '', type: 'entrada', amount: null },
+        : blankForm(),
     )
   }, [open, entry])
 
@@ -68,9 +102,9 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
     setErrors((e) => ({ ...e, [k]: undefined }))
   }
 
-  const suggestions = Array.from(new Set([...DEFAULT_CASH_CATEGORIES, ...categories])).sort((a, b) =>
-    a.localeCompare(b, 'pt-BR'),
-  )
+  const suggestions = mergeSuggestions(DEFAULT_CASH_CATEGORIES, categories)
+  const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
+  const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
@@ -88,6 +122,11 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
       description: form.description.trim() || null,
       type: form.type,
       amount: Math.round(form.amount! * 100) / 100,
+      subcategory: form.subcategory.trim() || null,
+      supplier: form.party.name.trim() || null,
+      party_id: form.party.partyId,
+      payment_method: form.payment_method || null,
+      notes: form.notes.trim() || null,
     }
     try {
       if (editing) {
@@ -117,6 +156,7 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
       onClose={saving ? () => {} : onClose}
       title={editing ? 'Editar lançamento' : 'Novo lançamento'}
       description={`Caixa de ${client.name}`}
+      size="lg"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
@@ -160,15 +200,22 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
           onValueChange={(v) => set('amount', v === null ? null : Math.abs(v))}
           error={errors.amount}
         />
+        <PartyCombobox
+          label="Favorecido (fornecedor)"
+          containerClassName="sm:col-span-2"
+          value={form.party}
+          onChange={(v) => set('party', v)}
+          freeSuggestions={suppliers}
+          placeholder={form.type === 'entrada' ? 'Ex.: o próprio cliente' : 'Fornecedor, colaborador ou prestador'}
+        />
         <Input
           label="Categoria"
           required
           list={listId}
-          containerClassName="sm:col-span-2"
           value={form.category}
           onChange={(e) => set('category', e.target.value)}
           error={errors.category}
-          placeholder="Ex.: Aporte do cliente, Material..."
+          placeholder="Ex.: CRÉDITO, MATERIAL..."
           maxLength={80}
           autoComplete="off"
         />
@@ -178,12 +225,40 @@ export function CashEntryModal({ open, onClose, client, entry, categories }: Cas
           ))}
         </datalist>
         <Input
+          label="Sub-categoria"
+          list={subListId}
+          value={form.subcategory}
+          onChange={(e) => set('subcategory', e.target.value)}
+          placeholder="Ex.: FERRO, MÃO DE OBRA..."
+          maxLength={80}
+          autoComplete="off"
+        />
+        <datalist id={subListId}>
+          {subSuggestions.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+        <Input
           label="Descrição"
-          containerClassName="sm:col-span-2"
           value={form.description}
           onChange={(e) => set('description', e.target.value)}
           placeholder="Detalhes do lançamento"
           maxLength={255}
+        />
+        <Select
+          label="Forma de pagamento"
+          value={form.payment_method}
+          onChange={(e) => set('payment_method', e.target.value)}
+          placeholder="—"
+          options={payOptions.map((p) => ({ value: p, label: p }))}
+        />
+        <Textarea
+          label="Observação"
+          containerClassName="sm:col-span-2"
+          value={form.notes}
+          onChange={(e) => set('notes', e.target.value)}
+          rows={2}
+          maxLength={500}
         />
       </form>
     </Modal>

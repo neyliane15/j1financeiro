@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { unwrap, useActiveCompanyId } from '@/hooks/useSupabaseQuery'
-import type { BudgetItem, ClientCashView, ClientView } from '@/lib/types'
+import type { AccountPayableView, BudgetItem, ClientCashView, ClientView, CostCenter, ObraCost } from '@/lib/types'
 
 /** Todas incluem o companyId da empresa ativa (o admin alterna entre empresas). */
 export const clienteKeys = {
@@ -25,6 +25,9 @@ function normalizeClient(c: ClientView): ClientView {
     saldo: num(c.saldo),
     total_orcado: num(c.total_orcado),
     total_comprado: num(c.total_comprado),
+    custos_j1: num(c.custos_j1),
+    custo_total_obra: c.custo_total_obra === undefined || c.custo_total_obra === null ? num(c.total_saidas) : num(c.custo_total_obra),
+    status: c.status ?? (c.active ? 'ativo' : 'inativo'),
   }
 }
 
@@ -98,6 +101,64 @@ export function useBudgetItems(clientId: string | undefined) {
   })
 }
 
+/** Custos da J1 na obra (obra_costs_view) — não abatem o caixa do cliente. */
+export function useObraCosts(clientId: string | undefined) {
+  const companyId = useActiveCompanyId()
+  return useQuery({
+    queryKey: ['obra_costs_view', companyId, clientId ?? ''],
+    enabled: !!clientId && !!companyId,
+    queryFn: async () => {
+      const rows = unwrap<ObraCost[]>(
+        await supabase.from('obra_costs_view').select('*').eq('company_id', companyId!).eq('client_id', clientId!),
+      )
+      const r = rows?.[0]
+      if (!r) return null
+      return {
+        ...r,
+        total_caixinha_saidas: num(r.total_caixinha_saidas),
+        total_custos_j1: num(r.total_custos_j1),
+        custos_j1_pagos: num(r.custos_j1_pagos),
+        custo_total_obra: num(r.custo_total_obra),
+        total_aportes: num(r.total_aportes),
+      }
+    },
+  })
+}
+
+export type ObraPayable = AccountPayableView & {
+  party_id?: string | null
+  client_id?: string | null
+  cost_center_id?: string | null
+  business_unit_id?: string | null
+}
+
+/** Contas a pagar da J1 alocadas na obra (client_id da obra ou centro de custo da obra). */
+export function useObraPayables(clientId: string | undefined) {
+  const companyId = useActiveCompanyId()
+  return useQuery({
+    queryKey: ['accounts_payable_view', 'obra', companyId, clientId ?? ''],
+    enabled: !!clientId && !!companyId,
+    queryFn: async () => {
+      const centers =
+        unwrap<Pick<CostCenter, 'id'>[]>(
+          await supabase.from('cost_centers').select('id').eq('company_id', companyId!).eq('client_id', clientId!),
+        ) ?? []
+      const ors = [`client_id.eq.${clientId}`]
+      if (centers.length) ors.push(`cost_center_id.in.(${centers.map((c) => c.id).join(',')})`)
+      const rows =
+        unwrap<ObraPayable[]>(
+          await supabase
+            .from('accounts_payable_view')
+            .select('*')
+            .eq('company_id', companyId!)
+            .or(ors.join(','))
+            .order('due_date', { ascending: true }),
+        ) ?? []
+      return rows.map((r) => ({ ...r, amount: num(r.amount), paid_amount: r.paid_amount === null ? null : num(r.paid_amount) }))
+    },
+  })
+}
+
 /**
  * Invalida tudo que depende de caixa/orçamento do cliente
  * (lista de clientes, caixa, orçamento e o dashboard da empresa).
@@ -109,6 +170,8 @@ export function useInvalidateCliente() {
       qc.invalidateQueries({ queryKey: ['clients_view'] }),
       qc.invalidateQueries({ queryKey: ['client_cash_view'] }),
       qc.invalidateQueries({ queryKey: ['budget_items'] }),
+      qc.invalidateQueries({ queryKey: ['obra_costs_view'] }),
+      qc.invalidateQueries({ queryKey: ['cadastros'] }),
       qc.invalidateQueries({ queryKey: ['rpc', 'rpc_company_dashboard'] }),
     ])
   }, [qc])

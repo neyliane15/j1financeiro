@@ -53,6 +53,9 @@ export const FINANCE_KEYS: QueryKey[] = [
   ['accounts_receivable_view'],
   ['cash_transactions'],
   ['empresa'],
+  // V2: saldos por conta e sugestões de conciliação dependem dos lançamentos
+  ['bank_account_balances_view'],
+  ['rpc_reconciliation_suggestions'],
 ]
 
 export const PAYMENT_METHODS = [

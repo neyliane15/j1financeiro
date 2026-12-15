@@ -31,6 +31,7 @@ import { formatBRL, formatPercent, monthLabel, monthLongLabel } from '@/lib/form
 import { periodBounds, usePeriod } from '@/hooks/usePeriod'
 import { useRpc } from '@/hooks/useSupabaseQuery'
 import type { DreGroup, DreRow, DreSummaryRow } from '@/lib/types'
+import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
 
 type SummaryKey = Exclude<keyof DreSummaryRow, 'month'>
 
@@ -154,6 +155,7 @@ export default function DRE() {
 
   return (
     <div className="space-y-5">
+      <BusinessUnitSwitcher />
       <PageHeader
         title="DRE"
         subtitle="Demonstração do Resultado do Exercício — regime de competência"

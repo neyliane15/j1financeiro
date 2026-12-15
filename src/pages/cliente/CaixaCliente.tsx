@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowLeft, ClipboardList, Download, Lock, Pencil, Plus, Search, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Download, FileSpreadsheet, Lock, Pencil, Plus, Search, Trash2, Upload, Wallet } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -34,16 +34,23 @@ import { ClientNotFound } from '@/components/cliente/ClientNotFound'
 import { ClientSelector } from '@/components/cliente/ClientSelector'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
-import { buildCsv, downloadCsv } from '@/components/cliente/csv'
-import { useClientCash, useInvalidateCliente } from '@/components/cliente/queries'
+import { downloadCsv } from '@/components/cliente/csv'
+import { buildPlanilhaCsv, buildPlanilhaXlsx, downloadBlob } from '@/components/cliente/excel'
+import { CustosJ1Panel } from '@/components/cliente/CustosJ1Panel'
+import { ImportPlanilhaModal } from '@/components/cliente/ImportPlanilhaModal'
+import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
+import { useClientCash, useInvalidateCliente, useObraCosts } from '@/components/cliente/queries'
+import { clientStatus } from '@/components/cliente/status'
+import type { PlanilhaExportHeader } from '@/components/cliente/planilha'
 import { useClientRoute } from '@/components/cliente/useClientRoute'
 import { matchesSearch, slugify } from '@/components/cliente/utils'
 import { matchPreset, periodBounds, presetPeriod, type Period } from '@/hooks/usePeriod'
 import { formatBRL, formatDate, todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
-import type { CashType, ClientCashView } from '@/lib/types'
+import { CLIENT_STATUS_LABEL, type CashType, type ClientCashView } from '@/lib/types'
 
 type TypeFilter = 'todos' | CashType
+type Tab = 'lancamentos' | 'custos'
 
 const BUDGET_LOCK_MSG = 'Gerado pelo orçamento — edite no Orçamento'
 
@@ -56,7 +63,11 @@ export default function CaixaCliente() {
   const toast = useToast()
   const { id, clients, client } = useClientRoute()
   const cash = useClientCash(id)
+  const obraCosts = useObraCosts(id)
   const invalidate = useInvalidateCliente()
+  const [tab, setTab] = useState<Tab>('lancamentos')
+  const [importOpen, setImportOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const [period, setPeriod] = useState<Period>(() => presetPeriod('ALL'))
   const [type, setType] = useState<TypeFilter>('todos')
@@ -83,13 +94,24 @@ export default function CaixaCliente() {
         (r) =>
           (type === 'todos' || r.type === type) &&
           (!category || r.category === category) &&
-          matchesSearch(search, r.category, r.description),
+          matchesSearch(search, r.category, r.subcategory, r.description, r.supplier, r.payment_method, r.notes),
       ),
     [periodRows, type, category, search],
   )
 
   const categories = useMemo(
     () => Array.from(new Set(rows.map((r) => r.category))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [rows],
+  )
+  const subcategories = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.subcategory).filter((x): x is string => !!x))),
+    [rows],
+  )
+  const suppliers = useMemo(
+    () =>
+      Array.from(new Set(rows.filter((r) => !r.party_id).map((r) => r.supplier).filter((x): x is string => !!x))).sort(
+        (a, b) => a.localeCompare(b, 'pt-BR'),
+      ),
     [rows],
   )
 
@@ -134,21 +156,53 @@ export default function CaixaCliente() {
     )
   if (!client) return <ClientNotFound title="Caixa do Cliente" />
 
+  const readOnly = isReadOnlyClient(client)
+
+  function exportHeader(): PlanilhaExportHeader {
+    return {
+      cliente: client!.name,
+      obra: client!.obra_name ?? '',
+      inicio: client!.start_date ? formatDate(client!.start_date) : '',
+      caixa: client!.cash_number ?? '',
+      data: formatDate(todayISO()),
+      status: CLIENT_STATUS_LABEL[clientStatus(client!)],
+    }
+  }
+  const exportEntries = () =>
+    tableRows.map((r) => ({
+      entry_date: r.entry_date,
+      supplier: r.supplier,
+      category: r.category,
+      subcategory: r.subcategory,
+      description: r.description,
+      payment_method: r.payment_method,
+      entrada: r.entrada,
+      saida: r.saida,
+      caixa: r.caixa,
+      notes: r.notes,
+    }))
+  const fileBase = () => `prumo-caixa-${slugify(client!.name)}-${todayISO()}`
+
   function exportCsv() {
     if (!client) return
-    const csv = buildCsv(
-      ['Data', 'Categoria', 'Descrição', 'Entrada', 'Saída', 'Valor', 'Caixa'],
-      tableRows.map((r) => [
-        formatDate(r.entry_date),
-        r.category,
-        r.description ?? '',
-        r.entrada || null,
-        r.saida || null,
-        r.valor,
-        r.caixa,
-      ]),
-    )
-    downloadCsv(`prumo-caixa-${slugify(client.name)}-${todayISO()}.csv`, csv)
+    downloadCsv(`${fileBase()}.csv`, buildPlanilhaCsv(exportHeader(), exportEntries()))
+  }
+
+  async function exportXlsx() {
+    if (!client) return
+    setExporting(true)
+    try {
+      downloadBlob(`${fileBase()}.xlsx`, await buildPlanilhaXlsx(exportHeader(), exportEntries()))
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  function openNew() {
+    setEditing(null)
+    setModalOpen(true)
   }
 
   async function handleDelete() {
@@ -180,27 +234,59 @@ export default function CaixaCliente() {
         actions={
           <>
             <ClientSelector clients={clients.data ?? []} currentId={id} section="caixa" />
-            <Button
-              variant="outline"
-              icon={<Download size={16} />}
-              onClick={exportCsv}
-              disabled={!tableRows.length}
-              title="Exportar lançamentos filtrados em CSV"
+            <div
+              role="group"
+              aria-label="Exportar lançamentos"
+              className="inline-flex h-10 items-center rounded-full border border-edge text-sm font-medium text-fg"
             >
-              Exportar CSV
-            </Button>
-            <Button
-              icon={<Plus size={16} />}
-              onClick={() => {
-                setEditing(null)
-                setModalOpen(true)
-              }}
-            >
-              Novo lançamento
-            </Button>
+              <span className="flex items-center pl-4 pr-1 text-muted" aria-hidden="true">
+                <Download size={16} />
+              </span>
+              <button
+                type="button"
+                aria-label="Exportar CSV"
+                title="Exportar lançamentos filtrados em CSV (layout da planilha)"
+                onClick={exportCsv}
+                disabled={!tableRows.length}
+                className="h-full px-3 transition-colors hover:text-white disabled:opacity-50"
+              >
+                CSV
+              </button>
+              <span className="h-5 w-px bg-edge" aria-hidden="true" />
+              <button
+                type="button"
+                aria-label="Exportar Excel"
+                title="Exportar lançamentos filtrados em Excel (.xlsx, layout da planilha)"
+                onClick={() => void exportXlsx()}
+                disabled={!tableRows.length || exporting}
+                className="inline-flex h-full items-center gap-1.5 pl-3 pr-4 transition-colors hover:text-white disabled:opacity-50"
+              >
+                <FileSpreadsheet size={15} className="text-brand" aria-hidden="true" />
+                {exporting ? 'Gerando…' : 'Excel'}
+              </button>
+            </div>
+            {!readOnly && (
+              <>
+                <Button
+                  variant="outline"
+                  icon={<Upload size={16} />}
+                  onClick={() => setImportOpen(true)}
+                  aria-label="Importar planilha"
+                  title="Importar planilha (.xlsx ou .csv)"
+                >
+                  Importar
+                </Button>
+                <Button icon={<Plus size={16} />} onClick={openNew}>
+                  Novo lançamento
+                </Button>
+              </>
+            )}
           </>
         }
       />
+
+      <ReadOnlyBanner client={client} />
+      <ObraPlanilhaHeader client={client} />
 
       {/* Topo estilo referência */}
       <Card className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
@@ -239,8 +325,18 @@ export default function CaixaCliente() {
           <div className="mt-6 grid flex-1 grid-cols-2 gap-3">
             <MiniKpi tone="green" label="Total entradas" value={formatBRL(kpis.entradas)} valueClass="text-positive" />
             <MiniKpi tone="red" label="Total saídas" value={formatBRL(kpis.saidas)} valueClass="text-negative" />
-            <MiniKpi tone="brand" label="Saídas por orçamento" value={formatBRL(kpis.orcamento)} />
-            <MiniKpi tone="white" label="Nº lançamentos" value={String(kpis.count)} />
+            <MiniKpi
+              tone="yellow"
+              label="Custos J1 na obra"
+              value={formatBRL(obraCosts.data?.total_custos_j1 ?? client.custos_j1 ?? 0)}
+              hint="Não abatem o caixa"
+            />
+            <MiniKpi
+              tone="brand"
+              label="Custo total da obra"
+              value={formatBRL(obraCosts.data?.custo_total_obra ?? client.custo_total_obra ?? client.total_saidas)}
+              hint="Caixinha + custos J1"
+            />
           </div>
         </div>
 
@@ -305,8 +401,26 @@ export default function CaixaCliente() {
         </Card>
       </Card>
 
-      {/* Lançamentos */}
-      <Card className="mt-5">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <SegmentedControl<Tab>
+          label="Seção do caixa"
+          size="md"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'lancamentos', label: 'Lançamentos' },
+            { value: 'custos', label: 'Custos J1 na obra' },
+          ]}
+        />
+      </div>
+
+      {tab === 'custos' ? (
+        <div className="mt-4">
+          <CustosJ1Panel client={client} saidasCaixinha={client.total_saidas} />
+        </div>
+      ) : (
+      /* Lançamentos */
+      <Card className="mt-4">
         <CardHeader
           title="Lançamentos"
           subtitle={`${tableRows.length} de ${periodRows.length} lançamento(s) ${isAll ? '' : 'no período'}`}
@@ -326,7 +440,7 @@ export default function CaixaCliente() {
         <div className="mb-4 flex flex-col gap-3 sm:flex-row">
           <Input
             aria-label="Buscar lançamento"
-            placeholder="Buscar por descrição ou categoria"
+            placeholder="Buscar por favorecido, descrição, categoria..."
             leftIcon={<Search size={16} />}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -364,17 +478,22 @@ export default function CaixaCliente() {
           <EmptyState
             icon={<Wallet size={22} />}
             title="Nenhum lançamento"
-            description="Registre o aporte do cliente ou a primeira despesa da obra. Itens comprados do orçamento aparecem aqui automaticamente."
+            description={
+              readOnly
+                ? 'Esta obra não tem lançamentos.'
+                : 'Registre o aporte do cliente ou a primeira despesa da obra, ou importe a planilha de caixa. Itens comprados do orçamento aparecem aqui automaticamente.'
+            }
             action={
-              <Button
-                icon={<Plus size={16} />}
-                onClick={() => {
-                  setEditing(null)
-                  setModalOpen(true)
-                }}
-              >
-                Novo lançamento
-              </Button>
+              readOnly ? undefined : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button icon={<Plus size={16} />} onClick={openNew}>
+                    Novo lançamento
+                  </Button>
+                  <Button variant="outline" icon={<Upload size={16} />} onClick={() => setImportOpen(true)}>
+                    Importar planilha
+                  </Button>
+                </div>
+              )
             }
           />
         ) : (
@@ -382,12 +501,14 @@ export default function CaixaCliente() {
             <THead>
               <tr>
                 <TH>Data</TH>
+                <TH>Favorecido (Fornecedor)</TH>
                 <TH>Categoria</TH>
+                <TH>Sub-categoria</TH>
                 <TH>Descrição</TH>
-                <TH align="right">Entrada</TH>
-                <TH align="right">Saída</TH>
-                <TH align="right">Valor</TH>
-                <TH align="right">Caixa</TH>
+                <TH>Pgto</TH>
+                <TH align="right">Crédito</TH>
+                <TH align="right">Débito</TH>
+                <TH align="right">Saldo</TH>
                 <TH align="right">
                   <span className="sr-only">Ações</span>
                 </TH>
@@ -395,15 +516,32 @@ export default function CaixaCliente() {
             </THead>
             <TBody>
               {tableRows.length === 0 ? (
-                <TEmpty colSpan={8}>Nenhum lançamento corresponde aos filtros.</TEmpty>
+                <TEmpty colSpan={10}>Nenhum lançamento corresponde aos filtros.</TEmpty>
               ) : (
                 tableRows.map((r) => {
                   const locked = !!r.budget_item_id
                   return (
                     <TR key={r.id}>
                       <TD className="whitespace-nowrap tabular-nums">{formatDate(r.entry_date)}</TD>
+                      <TD className="min-w-[140px]">
+                        {r.supplier ? (
+                          <span>
+                            {r.supplier}
+                            {r.party_id && (
+                              <span
+                                className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-brand align-middle"
+                                title="Vinculado ao cadastro"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </TD>
                       <TD className="whitespace-nowrap">{r.category}</TD>
-                      <TD className="min-w-[200px]">
+                      <TD className="whitespace-nowrap">{r.subcategory || <span className="text-muted">—</span>}</TD>
+                      <TD className="min-w-[180px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={cn(!r.description && 'text-muted')}>{r.description || '—'}</span>
                           {locked && (
@@ -414,22 +552,25 @@ export default function CaixaCliente() {
                             </Link>
                           )}
                         </div>
+                        {r.notes && <span className="mt-0.5 block text-xs text-muted">{r.notes}</span>}
                       </TD>
-                      <TD numeric tone={r.entrada ? 'positive' : 'muted'}>
+                      <TD className="whitespace-nowrap">{r.payment_method || <span className="text-muted">—</span>}</TD>
+                      <TD numeric tone={r.entrada ? 'positive' : 'muted'} title={r.entrada ? signed(r.valor) : undefined}>
                         {r.entrada ? formatBRL(r.entrada) : '—'}
                       </TD>
-                      <TD numeric tone={r.saida ? 'negative' : 'muted'}>
+                      <TD numeric tone={r.saida ? 'negative' : 'muted'} title={r.saida ? signed(r.valor) : undefined}>
                         {r.saida ? formatBRL(r.saida) : '—'}
-                      </TD>
-                      <TD numeric tone={r.valor >= 0 ? 'positive' : 'negative'} className="font-medium">
-                        {signed(r.valor)}
                       </TD>
                       <TD numeric className={cn('font-semibold', r.caixa < 0 ? 'text-negative' : 'text-fg')}>
                         {formatBRL(r.caixa)}
                       </TD>
                       <TD align="right" className="whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
-                          {locked ? (
+                          {readOnly ? (
+                            <span title="Obra somente leitura" className="text-muted">
+                              <Lock size={14} aria-label="Somente leitura" />
+                            </span>
+                          ) : locked ? (
                             <>
                               <span title={BUDGET_LOCK_MSG} className="inline-flex">
                                 <IconButton
@@ -482,17 +623,14 @@ export default function CaixaCliente() {
             {tableRows.length > 0 && (
               <TFoot>
                 <tr>
-                  <TD colSpan={3} className="text-muted">
+                  <TD colSpan={6} className="text-muted">
                     Totais {filtersActive ? '(filtrados)' : ''}
                   </TD>
                   <TD numeric tone="positive">
                     {formatBRL(totals.entrada)}
                   </TD>
-                  <TD numeric tone="negative">
+                  <TD numeric tone="negative" title={`Resultado: ${signed(totals.valor)}`}>
                     {formatBRL(totals.saida)}
-                  </TD>
-                  <TD numeric tone={totals.valor >= 0 ? 'positive' : 'negative'}>
-                    {signed(totals.valor)}
                   </TD>
                   <TD numeric className={cn(saldoAtual < 0 && 'text-negative')} title="Saldo atual do caixa">
                     {formatBRL(saldoAtual)}
@@ -504,6 +642,7 @@ export default function CaixaCliente() {
           </Table>
         )}
       </Card>
+      )}
 
       <CashEntryModal
         open={modalOpen}
@@ -511,6 +650,15 @@ export default function CaixaCliente() {
         client={client}
         entry={editing}
         categories={categories}
+        subcategories={subcategories}
+        suppliers={suppliers}
+      />
+
+      <ImportPlanilhaModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        client={client}
+        currentBalance={saldoAtual}
       />
 
       <ConfirmDialog

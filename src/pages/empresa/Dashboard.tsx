@@ -24,6 +24,9 @@ import { formatBRL, formatDate, formatPercent, monthLongLabel, parseISODate, tod
 import { matchPreset, periodBounds, presetPeriod, usePeriod, type PeriodPreset } from '@/hooks/usePeriod'
 import { unwrap, useRpc } from '@/hooks/useSupabaseQuery'
 import { useAuth } from '@/contexts/AuthContext'
+import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
+import { AttentionStrip, DailySummaryModal } from '@/components/empresa/alerts'
 import { DRE_GROUP_LABEL, type DreGroup } from '@/lib/types'
 
 const EXPENSE_GROUPS: DreGroup[] = ['custos', 'despesas_operacionais', 'deducoes', 'impostos', 'despesas_financeiras']
@@ -82,6 +85,9 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Visão geral</h1>
+      <BusinessUnitSwitcher />
+      <AttentionStrip />
+      <DailySummaryModal />
 
       {/* ---------- Linha superior ---------- */}
       <Card className="p-4 sm:p-5">
@@ -586,29 +592,23 @@ interface UpcomingItem {
 /** 5 contas em aberto (pagar + receber) com vencimento mais próximo a partir de hoje. */
 function useUpcoming() {
   const { activeCompanyId } = useAuth()
+  const { selectedId } = useBusinessUnit()
   const today = todayISO()
   return useQuery({
-    queryKey: ['empresa', 'proximos-vencimentos', activeCompanyId, today],
+    queryKey: ['empresa', 'proximos-vencimentos', activeCompanyId, selectedId, today],
     enabled: !!activeCompanyId,
     queryFn: async () => {
-      const [p, r] = await Promise.all([
-        supabase
-          .from('accounts_payable_view')
+      const q = (view: string, settled: string) => {
+        let b = supabase
+          .from(view)
           .select('id, description, amount, due_date')
           .eq('company_id', activeCompanyId!)
-          .is('paid_date', null)
+          .is(settled, null)
           .gte('due_date', today)
-          .order('due_date')
-          .limit(5),
-        supabase
-          .from('accounts_receivable_view')
-          .select('id, description, amount, due_date')
-          .eq('company_id', activeCompanyId!)
-          .is('received_date', null)
-          .gte('due_date', today)
-          .order('due_date')
-          .limit(5),
-      ])
+        if (selectedId) b = b.eq('business_unit_id', selectedId)
+        return b.order('due_date').limit(5)
+      }
+      const [p, r] = await Promise.all([q('accounts_payable_view', 'paid_date'), q('accounts_receivable_view', 'received_date')])
       type Raw = { id: string; description: string; amount: number; due_date: string }
       const pays = unwrap<Raw[]>(p).map<UpcomingItem>((x) => ({ ...x, amount: num(x.amount), kind: 'pagar' }))
       const recs = unwrap<Raw[]>(r).map<UpcomingItem>((x) => ({ ...x, amount: num(x.amount), kind: 'receber' }))

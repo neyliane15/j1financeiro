@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { cn } from '@/components/ui/cn'
 import { IconButton } from '@/components/ui/Button'
@@ -9,6 +9,7 @@ import { PageSpinner } from '@/components/ui/Spinner'
 import { USER_ROLE_LABEL } from '@/lib/types'
 import { Logo } from './Logo'
 import { CompanySwitcher } from './CompanySwitcher'
+import { AlertsBell } from '@/components/empresa/dueAlerts'
 import { NAV_SECTIONS, lastClientId, rememberClient, sectionForPath, type NavItem, type NavSection } from './nav'
 
 function initials(name?: string | null) {
@@ -95,7 +96,7 @@ export function AppLayout() {
           <div className="ml-auto flex items-center gap-2">
             {isAdmin && <CompanySwitcher className="hidden lg:block" />}
             <IconButton label="Buscar página" icon={<Search size={17} />} onClick={() => setSearchOpen(true)} />
-            <NotificationsButton />
+            <AlertsBell />
             <UserMenu name={name} subtitle={subtitle} onSignOut={handleSignOut} />
           </div>
         </header>
@@ -183,35 +184,6 @@ function useClickOutside(open: boolean, close: () => void) {
     }
   }, [open, close])
   return ref
-}
-
-function NotificationsButton() {
-  const [open, setOpen] = useState(false)
-  const ref = useClickOutside(open, () => setOpen(false))
-  return (
-    <div ref={ref} className="relative">
-      <IconButton label="Notificações" icon={<Bell size={17} />} onClick={() => setOpen((o) => !o)} />
-      {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-[18px] border border-edge bg-canvas p-2 shadow-pop animate-pop-in">
-          <p className="px-3 pb-1 pt-2 text-xs font-medium text-muted">Atalhos</p>
-          <Link
-            to="/empresa/contas-pagar?status=vencido"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-hover"
-          >
-            <span className="h-2 w-2 rounded-full bg-negative" /> Contas a pagar vencidas
-          </Link>
-          <Link
-            to="/empresa/contas-receber?status=vencido"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-hover"
-          >
-            <span className="h-2 w-2 rounded-full bg-yellow" /> Contas a receber vencidas
-          </Link>
-        </div>
-      )}
-    </div>
-  )
 }
 
 function UserMenu({ name, subtitle, onSignOut }: { name: string; subtitle: string; onSignOut: () => void }) {

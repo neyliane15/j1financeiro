@@ -10,6 +10,13 @@ import {
   Users,
   Wallet,
   ClipboardList,
+  Archive,
+  Landmark,
+  BriefcaseBusiness,
+  HardHat,
+  Settings2,
+  Truck,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -23,7 +30,7 @@ export interface NavItem {
 }
 
 export interface NavSection {
-  key: 'empresa' | 'cliente' | 'admin'
+  key: 'empresa' | 'cliente' | 'cadastros' | 'admin'
   label: string
   /** rota principal da seção */
   to: string
@@ -45,6 +52,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Fluxo de Caixa', to: '/empresa/fluxo-caixa', icon: ArrowLeftRight },
       { label: 'DRE', to: '/empresa/dre', icon: FileSpreadsheet },
       { label: 'DRE x Caixa', to: '/empresa/comparativo', icon: Scale },
+      { label: 'Conciliação', to: '/empresa/conciliacao', icon: Landmark },
     ],
   },
   {
@@ -56,6 +64,20 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Clientes', to: '/cliente', icon: Users, end: true },
       { label: 'Caixa do Cliente', to: '/cliente/:id/caixa', icon: Wallet },
       { label: 'Orçamento', to: '/cliente/:id/orcamento', icon: ClipboardList },
+      { label: 'Arquivo de obras', to: '/cliente/arquivo', icon: Archive },
+    ],
+  },
+  {
+    key: 'cadastros',
+    label: 'Cadastros',
+    to: '/cadastros/clientes',
+    icon: BriefcaseBusiness,
+    items: [
+      { label: 'Clientes', to: '/cadastros/clientes', icon: UserRound },
+      { label: 'Colaboradores', to: '/cadastros/colaboradores', icon: HardHat },
+      { label: 'Prestadores de Serviço', to: '/cadastros/prestadores', icon: BriefcaseBusiness },
+      { label: 'Fornecedores', to: '/cadastros/fornecedores', icon: Truck },
+      { label: 'Configurações', to: '/cadastros/configuracoes', icon: Settings2 },
     ],
   },
   {

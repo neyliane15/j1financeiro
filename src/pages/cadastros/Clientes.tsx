@@ -1,0 +1,270 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Pencil, Plus, Search, Trash2, UserRound, Wallet } from 'lucide-react'
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  Input,
+  PageHeader,
+  PageSpinner,
+  Select,
+  Table,
+  TBody,
+  TD,
+  TEmpty,
+  TH,
+  THead,
+  TR,
+  useToast,
+} from '@/components/ui'
+import { cn } from '@/components/ui/cn'
+import { rememberClient } from '@/components/layout/nav'
+import { ClientFormModal } from '@/components/cliente/ClientFormModal'
+import { QueryError } from '@/components/cliente/QueryError'
+import { SegmentedControl } from '@/components/cliente/SegmentedControl'
+import { useClients, useInvalidateCliente } from '@/components/cliente/queries'
+import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/cliente/status'
+import { matchesSearch } from '@/components/cliente/utils'
+import { UnitBadge } from '@/components/cadastros/UnitBadge'
+import { useBusinessUnits } from '@/components/cadastros/queries'
+import { formatBRL, formatDate } from '@/lib/format'
+import { getErrorMessage, supabase } from '@/lib/supabase'
+import { CLIENT_STATUS_LABEL, type ClientStatus, type ClientView } from '@/lib/types'
+
+type StatusFilter = 'todos' | ClientStatus
+
+export default function CadastroClientes() {
+  const toast = useToast()
+  const clients = useClients()
+  const units = useBusinessUnits()
+  const invalidate = useInvalidateCliente()
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<StatusFilter>('todos')
+  const [unit, setUnit] = useState('')
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<ClientView | null>(null)
+  const [deleting, setDeleting] = useState<ClientView | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [concluding, setConcluding] = useState<ClientView | null>(null)
+
+  const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data])
+  const all = useMemo(() => clients.data ?? [], [clients.data])
+  const counts = useMemo(() => {
+    const m: Record<StatusFilter, number> = { todos: all.length, ativo: 0, em_andamento: 0, concluido: 0, inativo: 0 }
+    for (const c of all) m[clientStatus(c)]++
+    return m
+  }, [all])
+
+  const filtered = useMemo(
+    () =>
+      all
+        .filter((c) => status === 'todos' || clientStatus(c) === status)
+        .filter((c) => !unit || (unit === '-' ? !c.business_unit_id : c.business_unit_id === unit))
+        .filter((c) =>
+          matchesSearch(search, c.name, c.obra_name, c.cash_number, c.document, c.email, c.phone, c.address),
+        ),
+    [all, status, unit, search],
+  )
+
+  function openNew() {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  async function handleDelete() {
+    if (!deleting) return
+    setBusy(true)
+    try {
+      const { error } = await supabase.from('clients').delete().eq('id', deleting.id)
+      if (error) throw error
+      await invalidate()
+      toast.success('Cliente excluído.')
+      setDeleting(null)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Clientes"
+        subtitle="Cadastro de clientes e obras (status, caixa nº, unidade de negócio)"
+        actions={
+          <Button icon={<Plus size={16} />} onClick={openNew}>
+            Novo cliente
+          </Button>
+        }
+      />
+
+      <Card>
+        <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <SegmentedControl<StatusFilter>
+            label="Filtrar por status"
+            value={status}
+            onChange={setStatus}
+            className="flex-wrap"
+            options={(['todos', 'ativo', 'em_andamento', 'concluido', 'inativo'] as StatusFilter[]).map((s) => ({
+              value: s,
+              label: `${s === 'todos' ? 'Todos' : CLIENT_STATUS_LABEL[s]} (${counts[s]})`,
+            }))}
+          />
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Input
+              aria-label="Buscar cliente"
+              placeholder="Buscar por nome, obra, documento..."
+              leftIcon={<Search size={16} />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              containerClassName="sm:w-72"
+              className="rounded-full"
+            />
+            {(units.data?.length ?? 0) > 0 && (
+              <Select
+                aria-label="Filtrar por unidade"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="Todas as unidades"
+                options={[
+                  ...(units.data ?? []).map((u) => ({ value: u.id, label: u.name })),
+                  { value: '-', label: 'Sem unidade' },
+                ]}
+                containerClassName="sm:w-52"
+                className="rounded-full"
+              />
+            )}
+          </div>
+        </div>
+
+        {clients.isError ? (
+          <QueryError error={clients.error} onRetry={() => void clients.refetch()} />
+        ) : clients.isLoading ? (
+          <PageSpinner />
+        ) : all.length === 0 ? (
+          <EmptyState
+            icon={<UserRound size={22} />}
+            title="Nenhum cliente cadastrado"
+            description="Cadastre clientes e obras para controlar caixa, orçamento e custos."
+            action={
+              <Button icon={<Plus size={16} />} onClick={openNew}>
+                Novo cliente
+              </Button>
+            }
+          />
+        ) : (
+          <Table aria-label="Clientes">
+            <THead>
+              <tr>
+                <TH>Cliente</TH>
+                <TH>Obra</TH>
+                <TH>Caixa Nº</TH>
+                <TH>Início</TH>
+                <TH>Status</TH>
+                <TH>Unidade</TH>
+                <TH>Contato</TH>
+                <TH align="right">Saldo</TH>
+                <TH align="right">
+                  <span className="sr-only">Ações</span>
+                </TH>
+              </tr>
+            </THead>
+            <TBody>
+              {filtered.length === 0 ? (
+                <TEmpty colSpan={9}>Nenhum cliente corresponde aos filtros.</TEmpty>
+              ) : (
+                filtered.map((c) => {
+                  const u = c.business_unit_id ? unitById.get(c.business_unit_id) : undefined
+                  return (
+                    <TR key={c.id}>
+                      <TD className="min-w-[180px]">
+                        <span className="font-medium">{c.name}</span>
+                        {c.document && <span className="mt-0.5 block text-xs tabular-nums text-muted">{c.document}</span>}
+                      </TD>
+                      <TD className="min-w-[120px]">
+                        {c.obra_name || <span className="text-muted">—</span>}
+                        {c.address && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-muted">{c.address}</span>}
+                      </TD>
+                      <TD className="whitespace-nowrap tabular-nums">{c.cash_number || <span className="text-muted">—</span>}</TD>
+                      <TD className="whitespace-nowrap tabular-nums">
+                        {c.start_date ? formatDate(c.start_date) : <span className="text-muted">—</span>}
+                        {c.end_date && <span className="block text-xs text-muted">até {formatDate(c.end_date)}</span>}
+                      </TD>
+                      <TD>
+                        <ObraStatusMenu client={c} onConclude={() => setConcluding(c)} />
+                      </TD>
+                      <TD>{u ? <UnitBadge unit={u} /> : <span className="text-muted">—</span>}</TD>
+                      <TD className="whitespace-nowrap text-xs">
+                        {c.phone && <span className="block tabular-nums">{c.phone}</span>}
+                        {c.email && <span className="block text-muted">{c.email}</span>}
+                        {!c.phone && !c.email && <span className="text-muted">—</span>}
+                      </TD>
+                      <TD numeric className={cn('font-semibold', c.saldo < 0 ? 'text-negative' : 'text-fg')}>
+                        {formatBRL(c.saldo)}
+                      </TD>
+                      <TD align="right" className="whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <Link
+                            to={`/cliente/${c.id}/caixa`}
+                            onClick={() => rememberClient(c.id)}
+                            aria-label={`Caixa de ${c.name}`}
+                            title="Abrir caixa"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge text-fg transition-colors hover:bg-hover"
+                          >
+                            <Wallet size={14} />
+                          </Link>
+                          <IconButton
+                            size="sm"
+                            label={`Editar ${c.name}`}
+                            icon={<Pencil size={14} />}
+                            onClick={() => {
+                              setEditing(c)
+                              setFormOpen(true)
+                            }}
+                          />
+                          <IconButton
+                            size="sm"
+                            label={`Excluir ${c.name}`}
+                            icon={<Trash2 size={14} />}
+                            onClick={() => setDeleting(c)}
+                            className="hover:border-negative/50 hover:text-negative"
+                          />
+                        </div>
+                      </TD>
+                    </TR>
+                  )
+                })
+              )}
+            </TBody>
+          </Table>
+        )}
+      </Card>
+
+      <ClientFormModal open={formOpen} onClose={() => setFormOpen(false)} client={editing} />
+      <ConcludeObraDialog client={concluding} onClose={() => setConcluding(null)} />
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={handleDelete}
+        loading={busy}
+        title="Excluir cliente"
+        confirmLabel="Excluir cliente"
+        message={
+          <div className="space-y-2">
+            <p>
+              Tem certeza que deseja excluir <strong className="text-fg">{deleting?.name}</strong>?
+            </p>
+            <p className="rounded-sub border border-negative/30 bg-negative-soft px-3 py-2 text-negative">
+              Todo o <strong>caixa</strong> e o <strong>orçamento</strong> deste cliente também serão apagados. Para
+              manter o histórico, conclua ou inative a obra.
+            </p>
+          </div>
+        }
+      />
+    </div>
+  )
+}

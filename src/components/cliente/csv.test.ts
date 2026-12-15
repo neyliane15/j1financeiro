@@ -37,3 +37,14 @@ describe('utils de cliente', () => {
     expect(isValidDocumentLength('123')).toBe(false)
   })
 })
+
+describe('durationLabel', async () => {
+  const { durationLabel } = await import('./utils')
+  it('formata a duração da obra', () => {
+    expect(durationLabel('2025-01-01', '2025-01-31')).toBe('30 dias')
+    expect(durationLabel('2025-01-01', '2025-09-13')).toBe('8 meses e 12 dias')
+    expect(durationLabel('2024-01-10', '2025-03-10')).toBe('1 ano e 2 meses')
+    expect(durationLabel('2025-02-01', '2025-01-01')).toBeNull()
+    expect(durationLabel(null, '2025-01-01')).toBeNull()
+  })
+})

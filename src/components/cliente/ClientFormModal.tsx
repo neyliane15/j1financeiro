@@ -2,14 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { Switch } from '@/components/ui/Switch'
+import { Select } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
-import type { Client } from '@/lib/types'
-import { useInvalidateCliente } from './queries'
+import { useBusinessUnits } from '@/components/cadastros/queries'
+import { todayISO } from '@/lib/format'
+import { CLIENT_STATUS_LABEL, CLIENT_STATUS_ORDER, type Client, type ClientStatus } from '@/lib/types'
+import { useClients, useInvalidateCliente } from './queries'
+import { clientStatus } from './status'
 import { EMAIL_RE, formatDocument, formatPhone, isValidDocumentLength } from './utils'
 
 export interface ClientFormModalProps {
@@ -22,15 +25,42 @@ export interface ClientFormModalProps {
 
 interface FormState {
   name: string
+  obra_name: string
   document: string
   email: string
   phone: string
   address: string
   notes: string
-  active: boolean
+  status: ClientStatus
+  start_date: string
+  end_date: string
+  cash_number: string
+  business_unit_id: string
 }
 
-const empty: FormState = { name: '', document: '', email: '', phone: '', address: '', notes: '', active: true }
+const empty: FormState = {
+  name: '',
+  obra_name: '',
+  document: '',
+  email: '',
+  phone: '',
+  address: '',
+  notes: '',
+  status: 'ativo',
+  start_date: '',
+  end_date: '',
+  cash_number: '',
+  business_unit_id: '',
+}
+
+/** Próximo "Caixa Nº" (maior número usado + 1, com 3 dígitos). */
+export function nextCashNumber(used: (string | null | undefined)[]): string {
+  const max = used.reduce((m, v) => {
+    const n = Number(String(v ?? '').replace(/\D/g, ''))
+    return Number.isFinite(n) && n > m ? n : m
+  }, 0)
+  return String(max + 1).padStart(3, '0')
+}
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null)
 
@@ -39,6 +69,10 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
   // empresa ativa: a do usuário ou, para o admin, a selecionada no topo
   const { activeCompanyId } = useAuth()
   const invalidate = useInvalidateCliente()
+  const units = useBusinessUnits()
+  const clients = useClients()
+  const activeUnits = (units.data ?? []).filter((u) => u.active || u.id === client?.business_unit_id)
+  const hasUnits = activeUnits.length > 0
   const [form, setForm] = useState<FormState>(empty)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [saving, setSaving] = useState(false)
@@ -51,16 +85,35 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       client
         ? {
             name: client.name,
+            obra_name: client.obra_name ?? '',
             document: client.document ?? '',
             email: client.email ?? '',
             phone: client.phone ?? '',
             address: client.address ?? '',
             notes: client.notes ?? '',
-            active: client.active,
+            status: clientStatus(client),
+            start_date: client.start_date ?? '',
+            end_date: client.end_date ?? '',
+            cash_number: client.cash_number ?? '',
+            business_unit_id: client.business_unit_id ?? '',
           }
-        : empty,
+        : { ...empty, start_date: todayISO() },
     )
   }, [open, client])
+
+  // novo cliente: sugere Caixa Nº e a unidade "Arquitetura" (obras)
+  useEffect(() => {
+    if (!open || client) return
+    setForm((f) => ({
+      ...f,
+      cash_number: f.cash_number || (clients.data ? nextCashNumber(clients.data.map((c) => c.cash_number)) : ''),
+      business_unit_id:
+        f.business_unit_id ||
+        (activeUnits.find((u) => /arquitetura|obra/i.test(`${u.name} ${u.description ?? ''}`)) ?? activeUnits[0])?.id ||
+        '',
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, client, clients.data, units.data])
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -74,6 +127,9 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
     if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) e.email = 'E-mail inválido.'
     const phoneDigits = form.phone.replace(/\D/g, '')
     if (phoneDigits && phoneDigits.length < 10) e.phone = 'Telefone incompleto.'
+    if (hasUnits && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade de negócio.'
+    if (form.status === 'concluido' && form.end_date && form.start_date && form.end_date < form.start_date)
+      e.end_date = 'A conclusão não pode ser antes do início.'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -93,7 +149,12 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       phone: orNull(form.phone),
       address: orNull(form.address),
       notes: orNull(form.notes),
-      active: form.active,
+      obra_name: orNull(form.obra_name),
+      status: form.status,
+      start_date: form.start_date || null,
+      end_date: form.status === 'concluido' ? form.end_date || todayISO() : form.status === 'inativo' ? form.end_date || null : null,
+      cash_number: orNull(form.cash_number),
+      business_unit_id: form.business_unit_id || null,
     }
     try {
       const res = editing
@@ -135,16 +196,64 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
     >
       <form id="client-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
-          label="Nome do cliente / obra"
+          label="Nome do cliente"
           required
           autoFocus
-          containerClassName="sm:col-span-2"
           value={form.name}
           onChange={(e) => set('name', e.target.value)}
           error={errors.name}
           maxLength={160}
           placeholder="Ex.: Residência Silva"
         />
+        <Input
+          label="Obra"
+          value={form.obra_name}
+          onChange={(e) => set('obra_name', e.target.value)}
+          maxLength={160}
+          placeholder="Ex.: Cambôinhas"
+        />
+        <Input
+          label="Caixa Nº"
+          value={form.cash_number}
+          onChange={(e) => set('cash_number', e.target.value)}
+          maxLength={20}
+          placeholder="001"
+        />
+        <Select
+          label="Unidade de negócio"
+          required={hasUnits}
+          value={form.business_unit_id}
+          onChange={(e) => set('business_unit_id', e.target.value)}
+          error={errors.business_unit_id}
+          placeholder={hasUnits ? 'Selecione' : 'Nenhuma unidade cadastrada'}
+          options={activeUnits.map((u) => ({ value: u.id, label: u.name }))}
+          disabled={!hasUnits}
+        />
+        <Select
+          label="Status da obra"
+          value={form.status}
+          onChange={(e) => {
+            const v = e.target.value as ClientStatus
+            set('status', v)
+            if (v === 'concluido' && !form.end_date) set('end_date', todayISO())
+          }}
+          options={CLIENT_STATUS_ORDER.map((st) => ({ value: st, label: CLIENT_STATUS_LABEL[st] }))}
+        />
+        <Input
+          label="Início"
+          type="date"
+          value={form.start_date}
+          onChange={(e) => set('start_date', e.target.value)}
+        />
+        {form.status === 'concluido' && (
+          <Input
+            label="Conclusão"
+            type="date"
+            value={form.end_date}
+            onChange={(e) => set('end_date', e.target.value)}
+            error={errors.end_date}
+          />
+        )}
         <Input
           label="CPF / CNPJ"
           value={form.document}
@@ -184,13 +293,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
           value={form.notes}
           onChange={(e) => set('notes', e.target.value)}
           rows={3}
-        />
-        <Switch
-          className="sm:col-span-2"
-          checked={form.active}
-          onChange={(v) => set('active', v)}
-          label="Cliente ativo"
-          description="Clientes inativos continuam com caixa e orçamento, mas ficam ocultos no filtro padrão."
         />
       </form>
     </Modal>
