@@ -428,7 +428,7 @@ function StatementPanel({
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-10 text-center text-sm text-muted">
-                  {filter === 'pendente' && !search ? 'Tudo conciliado nesta conta. ' : 'Nenhuma linha corresponde ao filtro.'}
+                  {filter === 'pendente' && !search ? 'Tudo conciliado nesta conta.' : 'Nenhuma linha corresponde ao filtro.'}
                 </td>
               </tr>
             ) : (

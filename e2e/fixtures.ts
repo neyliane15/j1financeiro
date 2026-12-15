@@ -129,10 +129,12 @@ export async function signedClient(email: string, password: string) {
   return { client: c, session: data.session!, userId: data.user!.id }
 }
 
-let adminCache: SupabaseClient | null = null
+/**
+ * Sessão nova a cada chamada: o logout pela UI (supabase.auth.signOut(), escopo global)
+ * revoga todas as sessões do admin, então uma sessão em cache deixaria de valer.
+ */
 export async function adminClient() {
-  if (!adminCache) adminCache = (await signedClient(ADMIN_EMAIL, ADMIN_PASSWORD)).client
-  return adminCache
+  return (await signedClient(ADMIN_EMAIL, ADMIN_PASSWORD)).client
 }
 
 export function uniq(prefix: string) {

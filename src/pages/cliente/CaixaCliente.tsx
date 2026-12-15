@@ -497,7 +497,7 @@ export default function CaixaCliente() {
             }
           />
         ) : (
-          <Table>
+          <Table aria-label="Lançamentos do caixa">
             <THead>
               <tr>
                 <TH>Data</TH>

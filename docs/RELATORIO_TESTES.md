@@ -1,16 +1,17 @@
 # Relatório de testes — Prumo
 
-Data: 08/12/2026 · Ambiente: Linux, Node 22, PostgreSQL 16, PostgREST 12.2.3, Deno 2.1.4, Chromium (Playwright 1.63.0).
+Data: 08/12/2026 (V1) · 15/12/2026 (V2, seção 7) · Ambiente: Linux, Node 22, PostgreSQL 16 (UTF8), PostgREST 12.2.3, Deno 2.1.4, Chromium (Playwright 1.63.0).
 
 ## Resumo
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| Build (tsc + Vite) | `npm run build` | OK — sem aviso de chunk > 500 kB (rotas com `React.lazy`) |
+| Build (tsc + Vite) | `npm run build` | OK — sem aviso de chunk > 500 kB (rotas com `React.lazy` + vendors em chunks próprios) |
 | Lint | `npm run lint` | OK — 0 problemas |
-| Unitários (Vitest) | `npm test` | **29/29** passando |
-| SQL (RLS, triggers, relatórios) | `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed |
-| **E2E (Playwright)** | `npm run test:e2e` | **41/41** passando (~2m20s) (inclui `07-admin-visao`, ver seção 6) |
+| Unitários (Vitest) | `npm test` | **92/92** passando |
+| SQL (RLS, triggers, relatórios, V2) | `bash supabase/tests/run.sh` | OK — 5 arquivos de teste + seed |
+| **E2E (Playwright)** | `npm run test:e2e -- --trace off` | **61/61** passando (~4 min) (41 da V1 + 20 da V2, ver seção 7) |
+| Simulação de produção (V1 → V2) | ver seção 7.4 | OK — `atualizar_v2.sql` 3× sem erro, dados preservados |
 
 ## 1. Como rodar
 
@@ -227,3 +228,136 @@ Ajustes em testes existentes: `00-layout-screenshots` e `02-admin` passaram a pr
 | `npm test` | **29/29** |
 | `bash supabase/tests/run.sh` | OK — 4 arquivos de teste + seed |
 | `npm run test:e2e -- --trace off` | **41/41** (35 anteriores + 6 de `07-admin-visao`) |
+
+## 7. Versão 2 (15/12/2026)
+
+Escopo: `docs/CONTRATO_V2.md` — unidades de negócio, centros de custo, contas bancárias e conciliação, cadastros
+(fornecedores/colaboradores/prestadores), status e arquivo de obras, caixinha no formato da planilha, custos J1 na obra,
+alertas do dashboard / resumo do dia / sino, isolamento multiempresa. Seed V2 (`supabase/seed.sql`), "hoje" = 15/12/2026.
+
+### 7.1 Lacunas fechadas (backend + frontend)
+
+`supabase/migrations/0005_v2.sql` (continua **aditiva e re-executável**; `atualizar_v2.sql` e `instalar_tudo.sql` regenerados):
+- `subcategory text` em `accounts_payable`, `accounts_receivable` e `cash_transactions` (as views
+  `accounts_payable_view`/`accounts_receivable_view` usam `ap.*`/`ar.*`, então expõem a coluna).
+- `cash_transactions.party_id` (FK `parties`, `on delete set null`, índice, validação "mesma empresa" → `23503`) e
+  `cash_transactions.supplier text`, com trigger `cash_transactions_party_text` (`party_fill_text('supplier')`: o nome do
+  cadastro preenche o texto; texto livre sem cadastro é mantido).
+- `rpc_reconciliation_suggestions`: sugestão de lançamento avulso mostra `coalesce(cadastro, supplier)` como favorecido.
+- Testes SQL (`05_v2_test.sql`): estrutura das colunas novas (tabelas e views), `party_id` de outra empresa recusado em
+  `cash_transactions`, supplier preenchido pelo cadastro / mantido / trocado no update / só texto livre, subcategoria nas
+  views de pagar/receber.
+
+Frontend: `SUBCATEGORY_ON_ACCOUNTS = true` (campo Subcategoria em contas a pagar/receber); modal de lançamento avulso com
+**Fornecedor** (`PartyCombobox`: cadastro ou texto livre) e **Subcategoria**; Fluxo de Caixa mostra "fornecedor ·
+subcategoria" sob a descrição do avulso.
+
+### 7.2 Casos testados (E2E, 20 novos — todos contra o seed V2 ou empresas novas criadas pela Edge Function real)
+
+**`08-v2-a-screenshots.spec.ts` (3)**
+- ✅ 390px sem overflow horizontal: Conciliação, Fornecedores, Colaboradores, Prestadores, Cadastro de clientes,
+  Configurações (3 abas), Arquivo de obras, Caixa do cliente (Lançamentos e Custos J1), modal Importar planilha, Contas a
+  Pagar e Visão geral.
+- ✅ Screenshots desktop 1440×900 @2x: `16-dashboard-alertas` (sino aberto), `17-resumo-do-dia`, `18-conciliacao`,
+  `19-cadastros-fornecedores`, `20-configuracoes`, `21-caixinha-planilha` (CAMBOINHAS, página inteira),
+  `22-custos-j1-obra`, `23-arquivo-de-obras`, `24-importar-planilha` (pré-visualização de um .xlsx), `25-contas-a-pagar-fornecedor`.
+
+**`08-v2-b-unidades.spec.ts` (2)**
+- ✅ Valores esperados calculados a partir das tabelas cruas por unidade (Todas / J1 Engenharia / J1 Arquitetura) e
+  conferidos em Visão geral (KPIs), Fluxo de Caixa, DRE, DRE x Caixa e Contas a Pagar `?status=vencido` (quantidade e
+  rodapé); coluna "Unidade" só em "Todas".
+- ✅ Unidade escolhida persiste (URL/localStorage/reload); id inválido volta para "Todas".
+
+**`08-v2-c-alertas.spec.ts` (3)**
+- ✅ "Atenção hoje": cards Vencem hoje / Em atraso / Próximos (valores a pagar e a receber), listas, links
+  `?status=hoje|vencido|proximos`, destaque "Vence hoje", "há N dias"; contagem do sino; **Pagar** rápido decrementa o sino
+  (revertido no `finally`); filtro por unidade.
+- ✅ Resumo do dia: abre uma vez por dia por usuário/empresa (`prumo.dailySummary.<user>.<company>`), não reabre no reload,
+  reabre quando a marca é de ontem.
+
+**`08-v2-d-contas-pagar.spec.ts` (2)**
+- ✅ Colunas e linhas do seed; filtro por fornecedor.
+- ✅ Nova conta com fornecedor do cadastro (PINTURAS LIMA), unidade J1 Arquitetura, categoria Mão de obra, subcategoria
+  ACABAMENTO, centro "Obra – CAMBOINHAS" e banco Inter PJ: valores na view, entra em "Custos J1 na obra" e **não** altera
+  o saldo da caixinha.
+
+**`08-v2-e-conciliacao.spec.ts` (1)** — empresa nova, números exatos
+- ✅ Importa OFX e CSV (sem duplicar ao reimportar), sugestão → conciliar → desfazer, conciliar automaticamente (2),
+  criar avulso a partir da linha (com Fornecedor), ignorar, transferência entre contas (gravada A→B), cards sistema ×
+  extrato × diferença iguais a `bank_account_balances_view`; transferência fora do fluxo de caixa.
+
+**`08-v2-f-cadastros.spec.ts` (3)**
+- ✅ Fornecedor: criar/editar/inativar/excluir, máscaras (CNPJ/telefone), PIX, total pago no ano.
+- ✅ Colaborador e prestador (função/especialidade).
+- ✅ Configurações: unidades, contas bancárias, centros de custo (nome duplicado → mensagem em pt-BR); cliente com obra,
+  caixa nº, status e unidade.
+
+**`08-v2-g-status-obra.spec.ts` (1)**
+- ✅ Concluir obra (validação da data), Arquivo com linha do tempo ("Início · Conclusão · 40 dias") e totais (Aportes
+  R$ 20.000,00, Gastos R$ 3.500,25, Custo total R$ 4.700,25, Saldo final R$ 16.499,75); caixa e orçamento somente leitura;
+  reabrir, inativar, reativar.
+
+**`08-v2-h-caixinha.spec.ts` (2)**
+- ✅ CAMBOINHAS: cabeçalho "RESUMO DE CAIXA DE OBRA", colunas da planilha e coluna SALDO **idêntica** à planilha
+  (45.000,00 … 14.993,59) + a linha extra do seed (SUPERVISÃO DE OBRA 4.500,00 → 10.493,59).
+- ✅ Importar `.xlsx` gerado com `write-excel-file` (linhas de título "RESUMO DE CAIXA DE OBRA", "CLIENTE:", "OBRA:" acima
+  do cabeçalho e linha TOTAL ignoradas) e `.csv` (sem coluna DATA); favorecido igual a um cadastro é vinculado;
+  item de orçamento comprado aparece na caixinha ("Orçamento: …", saldo correto); exportar `.xlsx`, reler com
+  `read-excel-file` e conferir cabeçalho, linhas e saldos.
+
+**`08-v2-i-multiempresa.spec.ts` (3)**
+- ✅ REST com o token de outra empresa: `parties`, `business_units`, `bank_accounts`, `bank_transfers`,
+  `bank_statement_lines`, `cost_centers` (só os 2 padrão dela), `obra_costs_view`, `bank_account_balances_view` e views
+  de contas/clientes sem nenhuma linha da demo (também por id e por `fetch` cru); update/delete em 5 tabelas → 0 linhas;
+  insert com `company_id` da demo → `42501`; FK para registro da demo (fornecedor, banco, unidade, centro em contas e
+  avulsos; extrato em conta da demo; conta com unidade da demo; transferência para conta da demo) → `23503`;
+  `rpc_reconciliation_suggestions(conta da demo)` → `[]`; dashboard com unidade da demo → zero; dados da demo intactos e
+  a demo não vê o cadastro da outra empresa.
+- ✅ UI da outra empresa: estados vazios em pt-BR (Prestadores, Colaboradores, Unidades, Contas bancárias, Conciliação,
+  Arquivo), só o próprio fornecedor; URL direta para a obra da demo → "não encontrado".
+- ✅ Admin: seletor alterna Demo (SILFERRO, Itaú PJ) ↔ outra empresa (estados vazios) sem misturar.
+
+Todos os specs rodam com o `consoleGuard` (falha em qualquer `console.error`/exceção na página); 409 esperado
+(nome duplicado) e 40x de acesso negado são explicitamente permitidos nos testes que os provocam.
+
+### 7.3 Bugs encontrados e corrigidos
+
+| # | Bug / problema | Correção |
+|---|---|---|
+| V1 | Lacunas do contrato: subcategoria não existia em contas a pagar/receber/avulsos (frontend com a flag desligada); avulsos sem fornecedor. | Colunas + trigger + RPC em `0005_v2.sql`, testes SQL, `SUBCATEGORY_ON_ACCOUNTS = true`, campos no modal de avulso (7.1). |
+| V2 | **Arquivo de obras**: aba "Todas" contava e listava também obras **ativas/em andamento** ("Todas (4)"), inclusive no filtro de ano. | `Arquivo.tsx`: "Todas" = arquivadas (`!isOpenStatus`) na contagem, lista e anos. |
+| V3 | Ambiente de teste com cluster `SQL_ASCII`: `upper('í')` não funcionava (seed mostrava "FAMíLIA"), diferente do Supabase (UTF8). | `initdb -E UTF8 --locale=C.UTF-8` em `supabase/tests/run.sh` e `e2e/stack/start.sh`. |
+| V4 | Bundle inicial voltou a passar de 500 kB (583 kB) com o código da V2 no layout (alertas, cadastros). | `vite.config.ts`: `manualChunks` para supabase/react/react-query/date-fns (index 92 kB); bundle de produção conferido com `vite preview` (login + páginas V2 sem erros). |
+| V5 | Inputs nativos de data apareciam como `mm/dd/yyyy` nos screenshots (Chromium headless em inglês). | `playwright.config.ts`: `LANG/LANGUAGE=pt_BR` + `--lang=pt-BR` no Chromium (data em `dd/mm/aaaa`, como num navegador pt-BR). Só ambiente de teste. |
+| V6 | `adminClient()` dos testes guardava a sessão do admin; o logout do admin pela UI (`signOut()` com escopo global, igual ao GoTrue) revoga todas as sessões → `createCompany` falhava nos specs seguintes. | `e2e/fixtures.ts`: sessão nova a cada chamada. |
+| V7 | Tabela de lançamentos da caixinha sem nome acessível. | `aria-label="Lançamentos do caixa"`. |
+| V8 | Texto "Tudo conciliado nesta conta. " com espaço sobrando. | Removido. |
+
+### 7.4 Simulação de produção (V1 em uso → V2)
+
+Cluster novo (PostgreSQL 16, UTF8) com o stub do Supabase + `instalar_tudo.sql` da V1 (commit `c512d8b`, 0001–0004) +
+seed antigo (`git show 0d836e4:supabase/seed.sql`) + dados extras (2ª empresa, dois clientes com o mesmo nome, cliente
+chamado "Administrativo", nomes com acento, contas com fornecedor em texto). Depois:
+- `atualizar_v2.sql` executado **3 vezes**: sem erro; contagens e somas de todas as tabelas da V1 idênticas antes/depois.
+- Centros de custo criados: 2 padrão por empresa + 1 por obra (nomes repetidos viram "(2)"; "Obra – Administrativo" não
+  colide com o centro "Administrativo"); nenhum cliente sem centro; todas as views e o dashboard consultáveis.
+- `j1_unidades.sql` 2× (idempotente); com nome ambíguo ("J1" casando duas empresas) recusa com mensagem clara.
+- `05_v2_test.sql` executado em cima do banco atualizado: OK.
+
+### 7.5 Limitações / observações
+- O seed da obra CAMBOINHAS tem uma linha a mais que a planilha original (SUPERVISÃO DE OBRA 1/15, R$ 4.500,00): o saldo da
+  planilha (14.993,59) aparece na 15ª linha e o saldo final é R$ 10.493,59 — o teste confere as duas coisas.
+- Logout é global (padrão do `supabase-js`): sair em um dispositivo encerra as sessões do usuário nos outros. Mantido.
+- mini-GoTrue/gateway do E2E continuam sendo aproximações do Supabase (ver seção 4).
+- Screenshots dependem da data atual (seed relativo a `today_br()`).
+
+### 7.6 Resultado final das suítes (V2)
+
+| Suite | Resultado |
+|---|---|
+| `npm run build` | OK — sem aviso de chunk |
+| `npm run lint` | OK — 0 problemas |
+| `npm test` | **92/92** |
+| `bash supabase/tests/run.sh` | OK — 5 arquivos de teste + seed |
+| `npm run test:e2e -- --trace off` | **61/61** (41 anteriores + 20 da V2), stack recriada do zero; screenshots 01–25 regenerados |
+| Simulação V1 → V2 | OK |

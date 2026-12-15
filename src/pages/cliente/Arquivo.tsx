@@ -8,7 +8,7 @@ import { rememberClient } from '@/components/layout/nav'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { useClients } from '@/components/cliente/queries'
-import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/cliente/status'
+import { ConcludeObraDialog, ObraStatusMenu, clientStatus, isOpenStatus } from '@/components/cliente/status'
 import { durationLabel, matchesSearch } from '@/components/cliente/utils'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
 import { useBusinessUnits } from '@/components/cadastros/queries'
@@ -33,14 +33,14 @@ export default function Arquivo() {
     () => ({
       concluido: all.filter((c) => clientStatus(c) === 'concluido').length,
       inativo: all.filter((c) => clientStatus(c) === 'inativo').length,
-      todas: all.length,
+      todas: all.filter((c) => !isOpenStatus(clientStatus(c))).length,
     }),
     [all],
   )
 
   const years = useMemo(() => {
     const set = new Set<number>()
-    for (const c of all) {
+    for (const c of all.filter((x) => !isOpenStatus(clientStatus(x)))) {
       const s = yearOf(c.start_date)
       const e = yearOf(c.end_date) ?? (clientStatus(c) === 'concluido' ? null : yearOf(todayISO()))
       if (s && e) for (let y = s; y <= e; y++) set.add(y)
@@ -53,7 +53,8 @@ export default function Arquivo() {
   const filtered = useMemo(() => {
     const y = year ? Number(year) : null
     return all
-      .filter((c) => tab === 'todas' || clientStatus(c) === tab)
+      // Arquivo: só obras concluídas/inativas ("Todas" = as duas); abertas ficam em /cliente
+      .filter((c) => (tab === 'todas' ? !isOpenStatus(clientStatus(c)) : clientStatus(c) === tab))
       .filter((c) => {
         if (!y) return true
         const s = yearOf(c.start_date) ?? yearOf(c.end_date)
