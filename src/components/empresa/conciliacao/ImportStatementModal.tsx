@@ -275,7 +275,7 @@ function CsvMappingEditor({
   const col = (k: keyof CsvMapping, label: string) => (
     <Select
       label={label}
-      value={String(mapping[k])}
+      value={String(mapping[k] ?? -1)}
       options={colOptions}
       onChange={(e) => onChange({ [k]: Number(e.target.value) } as Partial<CsvMapping>)}
     />
@@ -318,6 +318,7 @@ function CsvMappingEditor({
         />
         {col('date', 'Data')}
         {col('description', 'Descrição')}
+        {col('description2', 'Complemento da descrição')}
         {useSplit ? (
           <>
             {col('credit', 'Crédito')}

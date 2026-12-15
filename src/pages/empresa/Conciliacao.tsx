@@ -650,7 +650,7 @@ function SuggestionCell({ s, lineDate, more }: { s: ReconciliationSuggestion; li
         </Badge>
         <span className="text-muted">{KIND_LABEL[s.kind]}</span>
       </p>
-      <p className="mt-0.5 truncate">
+      <p className="mt-0.5 break-words">
         {s.description}
         {s.party && <span className="text-muted"> · {s.party}</span>}
         <span className="text-muted"> · {formatDate(s.record_date)}</span>

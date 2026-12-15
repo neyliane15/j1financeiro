@@ -171,6 +171,24 @@ export function assignFitids<T extends { date: string; amount: number; descripti
   })
 }
 
+/**
+ * Junta partes da descrição (NAME/MEMO do OFX, Histórico/Detalhe do CSV) sem perder texto:
+ * quando uma parte já contém a outra fica a mais completa; senão "A - B".
+ */
+export function joinDescriptions(...parts: (string | null | undefined)[]): string {
+  const out: string[] = []
+  for (const raw of parts) {
+    const p = (raw ?? '').replace(/\s+/g, ' ').trim()
+    if (!p) continue
+    const k = normDesc(p)
+    if (out.some((o) => normDesc(o).includes(k))) continue
+    // a nova parte é mais completa: substitui as que ela contém
+    for (let i = out.length - 1; i >= 0; i--) if (k.includes(normDesc(out[i]))) out.splice(i, 1)
+    out.push(p)
+  }
+  return out.join(' - ')
+}
+
 function decodeEntities(s: string): string {
   return s
     .replace(/&lt;/gi, '<')
@@ -186,8 +204,10 @@ function decodeEntities(s: string): string {
 // ---------------------------------------------------------------------------
 
 function ofxField(block: string, tag: string): string | null {
-  // SGML: <TAG>valor (até o próximo '<' ou fim de linha); XML: <TAG>valor</TAG>
-  const m = new RegExp(`<${tag}>\\s*([^<\\r\\n]*)`, 'i').exec(block)
+  // XML: <TAG>valor</TAG> (o valor pode ter '<' solto ou quebra de linha);
+  // SGML: <TAG>valor (até a próxima tag ou fim de linha)
+  const xml = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(block)
+  const m = xml && !/(^|\n)\s*<\/?[A-Z][A-Z0-9.]*>/i.test(xml[1]) ? xml : new RegExp(`<${tag}>\\s*([^\\r\\n]*?)\\s*(?=<[/A-Z]|[\\r\\n]|$)`, 'i').exec(block)
   if (!m) return null
   const v = decodeEntities(m[1].trim())
   return v === '' ? null : v
@@ -212,12 +232,10 @@ export function parseOFX(text: string): OfxResult {
   blocks.forEach((b, i) => {
     const date = parseOfxDate(ofxField(b, 'DTPOSTED') ?? ofxField(b, 'DTUSER'))
     const amount = parseAmount(ofxField(b, 'TRNAMT'))
-    const name = ofxField(b, 'NAME')
-    const memo = ofxField(b, 'MEMO')
     const description =
-      name && memo && !memo.toLowerCase().includes(name.toLowerCase()) && !name.toLowerCase().includes(memo.toLowerCase())
-        ? `${name} - ${memo}`
-        : (memo ?? name ?? ofxField(b, 'TRNTYPE') ?? 'Lançamento')
+      joinDescriptions(ofxField(b, 'NAME'), ofxField(b, 'MEMO'), ofxField(b, 'PAYEEID')) ||
+      ofxField(b, 'TRNTYPE') ||
+      'Lançamento'
     if (!date) {
       errors.push(`Transação ${i + 1}: data inválida.`)
       return
@@ -320,6 +338,8 @@ export interface CsvMapping {
   headerRow: number
   date: number
   description: number
+  /** coluna complementar da descrição (ex.: "Detalhes" do BB, "Descrição" do Inter) — -1 = nenhuma */
+  description2?: number
   /** coluna única de valor (com sinal) — ou -1 quando usa crédito/débito */
   amount: number
   credit: number
@@ -335,9 +355,9 @@ const norm = (s: string) =>
     .toLowerCase()
     .trim()
 
-const PATTERNS: Record<Exclude<keyof CsvMapping, 'headerRow'>, RegExp> = {
+const PATTERNS: Record<Exclude<keyof CsvMapping, 'headerRow' | 'description2'>, RegExp> = {
   date: /^(data|dt|date)\b|data (do )?(lancamento|movimento|mov)/,
-  description: /descri|historico|hist\b|memo|lancamento|detalhe|estabelecimento|favorecido/,
+  description: /descri|historico|hist\b|memo|lancamento|detalhe|estabelecimento|favorecido|complemento|identifica|beneficiario|destinatario|remetente|^nome\b/,
   amount: /^(valor|vlr|value|amount|quantia|montante)\b|valor \(r\$\)|valor r\$/,
   credit: /credito|entrada|^cred\b|^c$/,
   debit: /debito|saida|^deb\b|^d$/,
@@ -347,7 +367,7 @@ const PATTERNS: Record<Exclude<keyof CsvMapping, 'headerRow'>, RegExp> = {
 
 /** Sugere o mapeamento de colunas a partir do cabeçalho (ou do conteúdo, se não houver cabeçalho). */
 export function guessCsvMapping(rows: string[][]): CsvMapping {
-  const empty: CsvMapping = { headerRow: -1, date: -1, description: -1, amount: -1, credit: -1, debit: -1, document: -1, balance: -1 }
+  const empty: CsvMapping = { headerRow: -1, date: -1, description: -1, description2: -1, amount: -1, credit: -1, debit: -1, document: -1, balance: -1 }
   // procura a linha de cabeçalho entre as 10 primeiras
   for (let r = 0; r < Math.min(rows.length, 10); r++) {
     const cells = rows[r].map(norm)
@@ -368,6 +388,7 @@ export function guessCsvMapping(rows: string[][]): CsvMapping {
     m.document = find('document', taken)
     if (m.document >= 0) taken.push(m.document)
     m.description = find('description', taken)
+    m.description2 = m.description >= 0 ? find('description', [...taken, m.description]) : -1
     if (m.amount >= 0 && m.credit >= 0 && m.debit >= 0) {
       // tem as três: prefere crédito/débito apenas se "valor" estiver vazio nas linhas
       const sample = rows.slice(r + 1, r + 6)
@@ -426,7 +447,7 @@ export function applyCsvMapping(rows: string[][], m: CsvMapping): CsvParseResult
     const row = rows[r]
     const cell = (i: number) => (i >= 0 ? (row[i] ?? '').trim() : '')
     const rawDate = cell(m.date)
-    const desc = cell(m.description)
+    const desc = joinDescriptions(cell(m.description), cell(m.description2 ?? -1))
     // ignora linhas de saldo/total sem data
     if (!rawDate) continue
     const date = parseBRDate(rawDate)

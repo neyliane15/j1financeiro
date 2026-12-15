@@ -7,6 +7,7 @@ import {
   generatedFitid,
   guessCsvMapping,
   isOfx,
+  joinDescriptions,
   parseAmount,
   parseBRDate,
   parseCSV,
@@ -329,5 +330,58 @@ describe('decodeStatementFile', () => {
     // "Crédito" em latin1/1252
     const bytes = new Uint8Array([0x43, 0x72, 0xe9, 0x64, 0x69, 0x74, 0x6f])
     expect(decodeStatementFile(bytes)).toBe('Crédito')
+  })
+})
+
+describe('descrição completa na importação', () => {
+  it('joinDescriptions mantém o texto mais completo e junta partes diferentes', () => {
+    expect(joinDescriptions('PIX ENVIADO', 'PIX ENVIADO FULANO DE TAL')).toBe('PIX ENVIADO FULANO DE TAL')
+    expect(joinDescriptions('PIX ENVIADO FULANO DE TAL', 'Pix enviado')).toBe('PIX ENVIADO FULANO DE TAL')
+    expect(joinDescriptions('Pix - Enviado', '15/12 10:31 Loja de Materiais')).toBe('Pix - Enviado - 15/12 10:31 Loja de Materiais')
+    expect(joinDescriptions(null, '  TARIFA  ', '')).toBe('TARIFA')
+  })
+
+  it('OFX: NAME curto + MEMO longo não corta a descrição', () => {
+    const ofx = `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN>
+<TRNTYPE>DEBIT
+<DTPOSTED>20261210
+<TRNAMT>-150.00
+<FITID>X1
+<NAME>PIX ENVIADO
+<MEMO>PIX ENVIADO 10/12 CONSTRUTORA SAO JOSE LTDA CNPJ 12.345.678/0001-90
+</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`
+    expect(parseOFX(ofx).lines[0].description).toBe('PIX ENVIADO 10/12 CONSTRUTORA SAO JOSE LTDA CNPJ 12.345.678/0001-90')
+  })
+
+  it('OFX XML: valor com "<" e quebra de linha dentro da tag', () => {
+    const ofx = `<?xml version="1.0"?><OFX><STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261210</DTPOSTED><TRNAMT>-10.00</TRNAMT><FITID>X2</FITID>
+<MEMO>PAGTO BOLETO
+ENERGIA <ENEL> REF 11/2026</MEMO></STMTTRN></OFX>`
+    expect(parseOFX(ofx).lines[0].description).toBe('PAGTO BOLETO ENERGIA <ENEL> REF 11/2026')
+    const ofx2 = ofx.replace('ENERGIA <ENEL> REF', 'ENERGIA &lt;ENEL&gt; REF')
+    expect(parseOFX(ofx2).lines[0].description).toBe('PAGTO BOLETO ENERGIA <ENEL> REF 11/2026')
+  })
+
+  it('CSV do Banco do Brasil: junta "Lançamento" e "Detalhes"', () => {
+    const csv = `"Data","Lançamento","Detalhes","N° documento","Valor","Tipo Lançamento"
+"10/12/2026","Pix - Enviado","10/12 09:15 Casa do Construtor Ltda","121001","-350,00","Saída"
+"11/12/2026","Tarifa Pacote de Serviços","","","-45,00","Saída"`
+    const r = parseCSV(csv)
+    expect(r.mapping).toMatchObject({ description: 1, description2: 2, amount: 4 })
+    expect(r.lines.map((l) => l.description)).toEqual([
+      'Pix - Enviado - 10/12 09:15 Casa do Construtor Ltda',
+      'Tarifa Pacote de Serviços',
+    ])
+  })
+
+  it('CSV do Inter: junta "Histórico" e "Descrição"', () => {
+    const csv = `Extrato Conta Corrente
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+10/12/2026;Pix enviado;Fulano de Tal Pereira;-1.200,00;8.800,00`
+    const r = parseCSV(csv)
+    expect(r.lines[0].description).toBe('Pix enviado - Fulano de Tal Pereira')
   })
 })
