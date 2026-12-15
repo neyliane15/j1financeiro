@@ -11,6 +11,7 @@ import {
   applyCsvMapping,
   decodeStatementFile,
   descriptionExtends,
+  sameDescription,
   guessCsvMapping,
   isOfx,
   parseOFX,
@@ -85,7 +86,8 @@ export function ImportStatementModal({
     return applyCsvMapping(parsed.rows, parsed.mapping)
   }, [parsed])
 
-  // Reimportação: linha já existente (mesmo fitid, ou mesma data/valor com descrição que a nova completa)
+  // Reimportação: linha já existente (mesmo fitid, ou mesma data/valor com a mesma descrição ou uma que a
+  // nova completa — ex.: extrato importado em OFX e depois em CSV)
   // não é duplicada; se a descrição nova for mais completa, a antiga é atualizada.
   const { newLines, toComplete } = useMemo(() => {
     const byFitid = new Map(existingLines.filter((e) => e.fitid).map((e) => [e.fitid!, e]))
@@ -100,7 +102,7 @@ export function ImportStatementModal({
             !used.has(e.id) &&
             e.line_date === l.date &&
             Math.abs(e.amount - l.amount) < 0.005 &&
-            descriptionExtends(e.description, l.description),
+            (descriptionExtends(e.description, l.description) || sameDescription(e.description, l.description)),
         )
       if (!ex) {
         fresh.push(l)
@@ -155,14 +157,14 @@ export function ImportStatementModal({
       }
       await invalidate()
       const skipped = newLines.length - inserted + dupCount - toComplete.length
-      toast.success(
-        `${inserted} ${inserted === 1 ? 'linha importada' : 'linhas importadas'}` +
-          (toComplete.length
-            ? ` · ${toComplete.length} ${toComplete.length === 1 ? 'descrição completada' : 'descrições completadas'}`
-            : '') +
-          (skipped > 0 ? ` · ${skipped} já existente${skipped === 1 ? '' : 's'} ignorada${skipped === 1 ? '' : 's'}` : '') +
-          '.',
-      )
+      const parts = [
+        inserted || !toComplete.length ? `${inserted} ${inserted === 1 ? 'linha importada' : 'linhas importadas'}` : '',
+        toComplete.length
+          ? `${toComplete.length} ${toComplete.length === 1 ? 'descrição completada' : 'descrições completadas'}`
+          : '',
+        skipped > 0 ? `${skipped} já existente${skipped === 1 ? '' : 's'} ignorada${skipped === 1 ? '' : 's'}` : '',
+      ].filter(Boolean)
+      toast.success(`${parts.join(' · ')}.`)
       onClose()
     } catch (e) {
       toast.error(friendlyError(e))

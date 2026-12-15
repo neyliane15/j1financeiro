@@ -189,6 +189,11 @@ export function joinDescriptions(...parts: (string | null | undefined)[]): strin
   return out.join(' - ')
 }
 
+/** Mesma descrição (ignorando caixa, acentos e espaços)? */
+export function sameDescription(a: string, b: string): boolean {
+  return normDesc(a) === normDesc(b)
+}
+
 /** A nova descrição completa a antiga (contém o texto dela e é maior)? Usado ao reimportar um extrato. */
 export function descriptionExtends(oldDesc: string, newDesc: string): boolean {
   const o = normDesc(oldDesc)

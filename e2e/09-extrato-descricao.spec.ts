@@ -30,10 +30,13 @@ test('C6: favorecido do Pix na descrição e reimportação completa as linhas a
   await page.getByRole('button', { name: 'Importar extrato' }).first().click()
   let m = dialog(page, 'Importar extrato')
   await m.getByLabel('Arquivo do extrato').setInputFiles(
-    csv('Data Lançamento,Descrição,Entrada(R$),Saída(R$)', ['14/12/2026,TRANSF ENVIADA PIX,0,480.00']),
+    csv('Data Lançamento,Descrição,Entrada(R$),Saída(R$)', [
+      '14/12/2026,TRANSF ENVIADA PIX,0,480.00',
+      '14/12/2026,Pix recebido de JONE ELIAS DE ANDRADE,1000.00,0',
+    ]),
   )
-  await m.getByRole('button', { name: 'Importar 1 linha' }).click()
-  await expect(toast(page, '1 linha importada.')).toBeVisible()
+  await m.getByRole('button', { name: 'Importar 2 linhas' }).click()
+  await expect(toast(page, '2 linhas importadas.')).toBeVisible()
 
   // 2º arquivo do C6 completo: Título traz o favorecido
   await page.getByRole('button', { name: 'Importar extrato' }).first().click()
@@ -46,8 +49,9 @@ test('C6: favorecido do Pix na descrição e reimportação completa as linhas a
   )
   await expect(m.getByText('1 descrição será completada')).toBeVisible()
   await expect(m.getByRole('table', { name: 'Prévia do extrato' })).toContainText('Pix enviado para MARIA DA SILVA - TRANSF ENVIADA PIX')
-  await m.getByRole('button', { name: 'Importar 1 linha' }).click()
-  await expect(toast(page, '1 linha importada · 1 descrição completada.')).toBeVisible()
+  await expect(m.getByText('0 novas')).toBeVisible()
+  await m.getByRole('button', { name: 'Completar 1 descrição' }).click()
+  await expect(toast(page, '1 descrição completada · 1 já existente ignorada.')).toBeVisible()
 
   const rows = page.getByRole('table', { name: 'Linhas do extrato' }).locator('tbody tr')
   await expect(rows).toHaveCount(2)
