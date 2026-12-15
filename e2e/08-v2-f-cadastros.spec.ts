@@ -200,7 +200,7 @@ test('configurações: unidades, contas bancárias e centros de custo; cliente c
   ])
 
   // ---------- contas bancárias ----------
-  await page.goto('/cadastros/configuracoes?aba=bancos')
+  await page.goto('/cadastros/bancos')
   await expect(page.getByText('Nenhuma conta bancária')).toBeVisible()
   await page.getByRole('button', { name: 'Nova conta' }).click()
   d = dialog(page, 'Nova conta bancária')

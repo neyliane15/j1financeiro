@@ -154,7 +154,7 @@ async function expectEmptyB(page: Page) {
   await expect(page.getByText('Nenhum colaborador cadastrado')).toBeVisible()
   await page.goto('/cadastros/configuracoes?aba=unidades')
   await expect(page.getByText('Nenhuma unidade cadastrada')).toBeVisible()
-  await page.goto('/cadastros/configuracoes?aba=bancos')
+  await page.goto('/cadastros/bancos')
   await expect(page.getByText('Nenhuma conta bancária', { exact: true })).toBeVisible()
   await expect(page.getByText('Itaú PJ')).toHaveCount(0)
   await page.goto('/empresa/conciliacao')
@@ -186,7 +186,7 @@ test('admin: seletor de empresa troca os cadastros V2 sem misturar', async ({ pa
   await pick(DEMO_NAME)
   await expect(page.getByText('SILFERRO').first()).toBeVisible()
   await expect(page.getByText('FORNECEDOR EXCLUSIVO B')).toHaveCount(0)
-  await page.goto('/cadastros/configuracoes?aba=bancos')
+  await page.goto('/cadastros/bancos')
   await expect(page.getByText('Itaú PJ').first()).toBeVisible()
 
   await pick(B.name)

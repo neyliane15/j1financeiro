@@ -215,7 +215,7 @@ Excel) e os **alertas do dia** no Dashboard. Se você já usa o sistema (rodou o
 versão antiga em cache. No celular, feche e abra a aba.
 
 **5. Primeiros passos na V2**
-1. **Cadastros → Configurações → Contas bancárias:** cadastre cada conta (banco, agência, conta, PIX) com o
+1. **Cadastros → Bancos** (ou **Conciliação → Nova conta bancária**): cadastre cada conta (banco, agência, conta, PIX) com o
    **saldo inicial** e a **data** desse saldo (ex.: o saldo do extrato no dia 1º). É a base da conciliação.
 2. **Cadastros → Configurações → Unidades de negócio:** confira J1 Engenharia / J1 Arquitetura (passo 2).
 3. **Cadastros → Fornecedores / Colaboradores / Prestadores de Serviço:** cadastre quem você paga (CPF/CNPJ, PIX,

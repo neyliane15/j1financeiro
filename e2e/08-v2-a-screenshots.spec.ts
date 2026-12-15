@@ -27,7 +27,7 @@ const NEW_PAGES: [string, string][] = [
   ['/cadastros/prestadores', 'Prestadores de Serviço'],
   ['/cadastros/clientes', 'Clientes'],
   ['/cadastros/configuracoes?aba=unidades', 'Configurações'],
-  ['/cadastros/configuracoes?aba=bancos', 'Configurações'],
+  ['/cadastros/bancos', 'Bancos'],
   ['/cadastros/configuracoes?aba=centros', 'Configurações'],
   ['/cliente/arquivo', 'Arquivo de obras'],
   [CAIXA, 'Caixa do Cliente'],
@@ -80,8 +80,8 @@ test.describe('V2 — screenshots desktop 1440x900 @2x', () => {
     await settle(page, 'Fornecedores')
     await shot(page, '19-cadastros-fornecedores.png')
 
-    await page.goto('/cadastros/configuracoes?aba=bancos')
-    await settle(page, 'Configurações')
+    await page.goto('/cadastros/bancos')
+    await settle(page, 'Bancos')
     await shot(page, '20-configuracoes.png')
 
     await page.goto(CAIXA)

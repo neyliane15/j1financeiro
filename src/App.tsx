@@ -26,6 +26,7 @@ const Colaboradores = lazy(() => import('@/pages/cadastros/Colaboradores'))
 const Prestadores = lazy(() => import('@/pages/cadastros/Prestadores'))
 const Fornecedores = lazy(() => import('@/pages/cadastros/Fornecedores'))
 const Configuracoes = lazy(() => import('@/pages/cadastros/Configuracoes'))
+const Bancos = lazy(() => import('@/pages/cadastros/Bancos'))
 const Empresas = lazy(() => import('@/pages/admin/Empresas'))
 
 export const queryClient = new QueryClient({
@@ -78,6 +79,7 @@ export function AppRoutes() {
           <Route path="/cadastros/colaboradores" element={<Colaboradores />} />
           <Route path="/cadastros/prestadores" element={<Prestadores />} />
           <Route path="/cadastros/fornecedores" element={<Fornecedores />} />
+          <Route path="/cadastros/bancos" element={<Bancos />} />
           <Route path="/cadastros/configuracoes" element={<Configuracoes />} />
         </Route>
         <Route

@@ -7,8 +7,10 @@ import {
   FilePlus2,
   Landmark,
   Link2,
+  Plus,
   RotateCcw,
   Search,
+  Settings2,
   Sparkles,
   Upload,
   Wand2,
@@ -32,6 +34,7 @@ import {
   cn,
   useToast,
 } from '@/components/ui'
+import { BankModal } from '@/components/cadastros/BankAccounts'
 import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
 import { AccountFormModal } from '@/components/empresa/AccountsPage'
 import { CashTransactionModal } from '@/components/empresa/CashTransactionModal'
@@ -89,14 +92,26 @@ export default function Conciliacao() {
   const selected = visible.find((b) => b.bank_account_id === selectedId) ?? null
 
   const [importing, setImporting] = useState(false)
+  const [newBank, setNewBank] = useState(false)
 
   return (
     <div className="space-y-5">
+      <BankModal open={newBank} onClose={() => setNewBank(false)} bank={null} />
       <BusinessUnitSwitcher />
       <PageHeader
         title="Conciliação bancária"
         subtitle="Importe o extrato do banco e confira com os lançamentos do sistema"
         actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" icon={<Plus size={16} />} onClick={() => setNewBank(true)}>
+              Nova conta bancária
+            </Button>
+            <Link
+              to="/cadastros/bancos"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-edge px-4 text-sm font-medium text-fg transition-colors hover:bg-hover"
+            >
+              <Settings2 size={15} aria-hidden /> Gerenciar bancos
+            </Link>
           <div role="tablist" aria-label="Seções da conciliação" className="flex rounded-full border border-edge bg-card p-1">
             {[
               { v: 'extrato', l: 'Extrato', icon: Landmark },
@@ -117,6 +132,7 @@ export default function Conciliacao() {
               </button>
             ))}
           </div>
+          </div>
         }
       />
 
@@ -134,7 +150,7 @@ export default function Conciliacao() {
             title="Nenhuma conta bancária cadastrada"
             description="Cadastre as contas da empresa (banco, agência, conta e saldo inicial) para importar extratos e conciliar."
             action={
-              <Link to="/cadastros/configuracoes" className="inline-flex h-9 items-center rounded-full bg-brand px-4 text-sm font-medium text-white hover:bg-brand-dark">
+              <Link to="/cadastros/bancos" className="inline-flex h-9 items-center rounded-full bg-brand px-4 text-sm font-medium text-white hover:bg-brand-dark">
                 Cadastrar contas bancárias
               </Link>
             }

@@ -77,6 +77,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Colaboradores', to: '/cadastros/colaboradores', icon: HardHat },
       { label: 'Prestadores de Serviço', to: '/cadastros/prestadores', icon: BriefcaseBusiness },
       { label: 'Fornecedores', to: '/cadastros/fornecedores', icon: Truck },
+      { label: 'Bancos', to: '/cadastros/bancos', icon: Landmark },
       { label: 'Configurações', to: '/cadastros/configuracoes', icon: Settings2 },
     ],
   },
