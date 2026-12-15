@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
@@ -67,7 +67,8 @@ export function PartyFormModal({ open, onClose, type, party, onSaved }: PartyFor
   const editing = !!party
   const typeLabel = PARTY_TYPE_LABEL[type]
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setErrors({})
     setForm(

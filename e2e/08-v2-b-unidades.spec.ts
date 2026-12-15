@@ -19,10 +19,13 @@ import {
  * direto das tabelas (REST), sem usar as RPCs de relatório.
  */
 type Unit = { name: string; id: string | null }
+/** pseudo-unidade "Sem unidade" (só registros com business_unit_id nulo) */
+const NO_UNIT = '00000000-0000-0000-0000-000000000000'
 const UNITS: Unit[] = [
   { name: 'Todas', id: null },
   { name: 'J1 Engenharia', id: U_ENG },
   { name: 'J1 Arquitetura', id: U_ARQ },
+  { name: 'Sem unidade', id: NO_UNIT },
 ]
 
 interface Pay { amount: number; paid_amount: number | null; paid_date: string | null; due_date: string; competence_date: string; business_unit_id: string | null; categories: { dre_group: string } | null }
@@ -51,7 +54,8 @@ test.beforeAll(async () => {
   expect(pays.some((x) => x.business_unit_id === null)).toBe(true)
 })
 
-const inUnit = (u: Unit) => (x: { business_unit_id: string | null }) => !u.id || x.business_unit_id === u.id
+const inUnit = (u: Unit) => (x: { business_unit_id: string | null }) =>
+  !u.id || (u.id === NO_UNIT ? x.business_unit_id === null : x.business_unit_id === u.id)
 const between = (d: string | null, a: string, b: string) => !!d && d >= a && d <= b
 
 function expected(u: Unit) {
@@ -101,10 +105,17 @@ test('seletor de unidade muda os números do Dashboard, Fluxo, DRE e DRE x Caixa
   // as unidades são de fato diferentes entre si e de "Todas"
   expect(eng.vencidosPagar).not.toBe(arq.vencidosPagar)
   expect(all.dre).not.toBe(eng.dre)
+  // "Todas" = J1 Engenharia + J1 Arquitetura + Sem unidade (nada fica de fora nem é contado duas vezes)
+  const sem = expected(UNITS[3])
+  for (const k of Object.keys(all) as (keyof typeof all)[]) {
+    expect(round2(eng[k] + arq[k] + sem[k]), k).toBe(round2(all[k]))
+  }
+  expect(sem.saldoCaixa).not.toBe(0)
 
   await loginAs(page, DEMO_EMAIL, DEMO_PASSWORD, /\/empresa$/)
   const group = page.getByRole('radiogroup', { name: 'Unidade de negócio' })
-  await expect(group.getByRole('radio')).toHaveText(['Todas', 'J1 Arquitetura', 'J1 Engenharia'])
+  // "Sem unidade" aparece porque o seed tem contas/lançamentos sem unidade
+  await expect(group.getByRole('radio')).toHaveText(['Todas', 'J1 Arquitetura', 'J1 Engenharia', 'Sem unidade'])
   await expect(unitPill(page, 'Todas')).toHaveAttribute('aria-checked', 'true')
 
   for (const u of UNITS) {

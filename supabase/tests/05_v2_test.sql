@@ -610,6 +610,20 @@ begin
   assert r.obra_name = 'Camboinhas' and r.cash_number = '001' and r.start_date = '2025-11-17'
      and r.business_unit_id = '52000000-0000-0000-0000-0000000000a2' and r.status = 'ativo',
          'clients_view: colunas da obra';
+
+  -- lançamento avulso de SAÍDA com o centro da obra também é custo J1 (entrada não);
+  -- nenhum deles mexe na caixinha
+  insert into public.cash_transactions (description, type, amount, cost_center_id)
+    values ('Diária pedreiro (avulso)', 'saida', 700, v_cc1), ('Sobra de material vendida', 'entrada', 50, v_cc1);
+  select * into r from public.obra_costs_view where client_id = '55000000-0000-0000-0000-0000000000a1';
+  assert r.total_custos_j1 = 5700 and r.custos_j1_pagos = 3700 and r.custo_total_obra = 22504.80
+     and r.total_caixinha_saidas = 16804.80,
+         format('obra_costs_view com avulso: %s', row_to_json(r));
+  select * into r from public.clients_view where id = '55000000-0000-0000-0000-0000000000a1';
+  assert r.saldo = 28195.20 and r.custos_j1 = 5700 and r.custo_total_obra = 22504.80,
+         format('clients_view com avulso: %s', row_to_json(r));
+  -- remove para não alterar os totais conferidos adiante
+  delete from public.cash_transactions where cost_center_id = v_cc1;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -660,6 +674,24 @@ begin
     into v_got from public.rpc_cash_flow('2025-01-01', '2025-02-28', p_business_unit_id => arq);
   v_exp := '2025-01-01|0.00|200.00|-200.00|-200.00;2025-02-01|6000.00|4000.00|2000.00|1800.00';
   assert v_got = v_exp, format('cash_flow Arquitetura: %s', v_got);
+  -- "Sem unidade" (uuid zero): só registros sem business_unit_id (RN1, PN1)
+  select string_agg(format('%s|%s|%s|%s|%s', month, entradas, saidas, saldo, saldo_acumulado), ';' order by month)
+    into v_got from public.rpc_cash_flow('2025-01-01', '2025-02-28', null, '00000000-0000-0000-0000-000000000000');
+  v_exp := '2025-01-01|0.00|0.00|0.00|0.00;2025-02-01|1000.00|500.00|500.00|500.00';
+  assert v_got = v_exp, format('cash_flow Sem unidade: %s', v_got);
+  -- Todas = Engenharia + Arquitetura + Sem unidade
+  assert (select sum(entradas - saidas) from public.rpc_cash_flow('2025-01-01', '2025-02-28')) =
+         (select sum(entradas - saidas) from public.rpc_cash_flow('2025-01-01', '2025-02-28', null, eng))
+       + (select sum(entradas - saidas) from public.rpc_cash_flow('2025-01-01', '2025-02-28', null, arq))
+       + (select sum(entradas - saidas) from public.rpc_cash_flow('2025-01-01', '2025-02-28', null,
+                                                                   '00000000-0000-0000-0000-000000000000')),
+         'Todas = soma das unidades + sem unidade (fluxo)';
+  assert (select sum(resultado_liquido) from public.rpc_dre_summary('2025-01-01', '2025-02-28')) =
+         (select sum(resultado_liquido) from public.rpc_dre_summary('2025-01-01', '2025-02-28', null, eng))
+       + (select sum(resultado_liquido) from public.rpc_dre_summary('2025-01-01', '2025-02-28', null, arq))
+       + (select sum(resultado_liquido) from public.rpc_dre_summary('2025-01-01', '2025-02-28', null,
+                                                                     '00000000-0000-0000-0000-000000000000')),
+         'Todas = soma das unidades + sem unidade (DRE)';
 
   -- ---------------- rpc_cash_flow_projection ----------------
   select string_agg(format('%s|%s|%s|%s|%s|%s|%s', month, entradas, saidas, entradas_previstas, saidas_previstas,

@@ -24,7 +24,7 @@ import { formatBRL, formatDate, formatPercent, monthLongLabel, parseISODate, tod
 import { matchPreset, periodBounds, presetPeriod, usePeriod, type PeriodPreset } from '@/hooks/usePeriod'
 import { unwrap, useRpc } from '@/hooks/useSupabaseQuery'
 import { useAuth } from '@/contexts/AuthContext'
-import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { applyUnitFilter, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
 import { AttentionStrip, DailySummaryModal } from '@/components/empresa/alerts'
 import { DRE_GROUP_LABEL, type DreGroup } from '@/lib/types'
@@ -605,14 +605,23 @@ function useUpcoming() {
           .eq('company_id', activeCompanyId!)
           .is(settled, null)
           .gte('due_date', today)
-        if (selectedId) b = b.eq('business_unit_id', selectedId)
-        return b.order('due_date').limit(5)
+        b = applyUnitFilter(b, selectedId)
+        return b.order('due_date').order('description').order('id').limit(5)
       }
       const [p, r] = await Promise.all([q('accounts_payable_view', 'paid_date'), q('accounts_receivable_view', 'received_date')])
       type Raw = { id: string; description: string; amount: number; due_date: string }
       const pays = unwrap<Raw[]>(p).map<UpcomingItem>((x) => ({ ...x, amount: num(x.amount), kind: 'pagar' }))
       const recs = unwrap<Raw[]>(r).map<UpcomingItem>((x) => ({ ...x, amount: num(x.amount), kind: 'receber' }))
-      return [...pays, ...recs].sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 5)
+      // ordem estável (mesma data: a pagar antes de a receber, depois descrição) — igual para admin e usuário
+      return [...pays, ...recs]
+        .sort(
+          (a, b) =>
+            a.due_date.localeCompare(b.due_date) ||
+            a.kind.localeCompare(b.kind) ||
+            a.description.localeCompare(b.description, 'pt-BR') ||
+            a.id.localeCompare(b.id),
+        )
+        .slice(0, 5)
     },
   })
 }

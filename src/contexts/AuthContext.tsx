@@ -148,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) return { error: translateAuthError(error.message), profile: null }
       const p = await applySession(data.session)
       if (p && !p.active) {
-        await supabase.auth.signOut()
+        await supabase.auth.signOut({ scope: 'local' })
         return { error: 'Usuário inativo. Fale com o administrador.', profile: null }
       }
       return { error: null, profile: p }
@@ -156,8 +156,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   )
 
+  // "Sair" encerra só a sessão DESTE navegador (scope 'local'); o padrão do supabase-js ('global')
+  // derrubaria também o celular/outros computadores do usuário.
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     setSession(null)
     setProfile(null)
     setCompany(null)

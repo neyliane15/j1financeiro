@@ -16,7 +16,7 @@ Mesma empresa, separação gerencial.
 - `business_units(id uuid pk, company_id uuid not null default current_company_id() fk companies on delete cascade, name text not null, description text, color text default '#009D71', active boolean default true, created_at)`, unique(company_id, name).
 - Colunas novas `business_unit_id uuid null fk business_units on delete set null` em: accounts_payable, accounts_receivable, cash_transactions, clients (a obra pertence a uma unidade; default sugerido "Arquitetura"), bank_accounts.
 - Script opcional `supabase/j1_unidades.sql`: cria "J1 Engenharia" (descrição "Projetos") e "J1 Arquitetura" (descrição "Obras") para a empresa cujo nome contém 'J1' (editar o nome no topo do script). A UI de Cadastros também permite criar.
-- Todas as RPCs de relatório ganham `p_business_unit_id uuid default null` (null = todas). Assinaturas finais:
+- Todas as RPCs de relatório ganham `p_business_unit_id uuid default null` (null = todas, inclusive registros sem unidade; `'00000000-0000-0000-0000-000000000000'` = só registros SEM unidade — pílula "Sem unidade", adicionada na revisão). Assinaturas finais:
   `rpc_cash_flow(p_start date, p_end date, p_company_id uuid default null, p_business_unit_id uuid default null)` e idem para
   `rpc_cash_flow_projection`, `rpc_dre`, `rpc_dre_summary`, `rpc_dre_vs_cash`; `rpc_company_dashboard(p_company_id uuid default null, p_business_unit_id uuid default null)`.
   Faça `drop function if exists` das assinaturas antigas antes de criar (evitar overload ambíguo no PostgREST). Colunas de retorno iguais às atuais (o dashboard ganha campos — ver §8).

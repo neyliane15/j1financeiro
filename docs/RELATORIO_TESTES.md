@@ -347,7 +347,7 @@ chamado "Administrativo", nomes com acento, contas com fornecedor em texto). Dep
 ### 7.5 Limitações / observações
 - O seed da obra CAMBOINHAS tem uma linha a mais que a planilha original (SUPERVISÃO DE OBRA 1/15, R$ 4.500,00): o saldo da
   planilha (14.993,59) aparece na 15ª linha e o saldo final é R$ 10.493,59 — o teste confere as duas coisas.
-- Logout é global (padrão do `supabase-js`): sair em um dispositivo encerra as sessões do usuário nos outros. Mantido.
+- ~~Logout é global (padrão do `supabase-js`)~~ — alterado na revisão (seção 8): "Sair" agora usa `scope: 'local'`.
 - mini-GoTrue/gateway do E2E continuam sendo aproximações do Supabase (ver seção 4).
 - Screenshots dependem da data atual (seed relativo a `today_br()`).
 
@@ -361,3 +361,79 @@ chamado "Administrativo", nomes com acento, contas com fornecedor em texto). Dep
 | `bash supabase/tests/run.sh` | OK — 5 arquivos de teste + seed |
 | `npm run test:e2e -- --trace off` | **61/61** (41 anteriores + 20 da V2), stack recriada do zero; screenshots 01–25 regenerados |
 | Simulação V1 → V2 | OK |
+
+## 8. Revisão da Versão 2 (15/12/2026)
+
+Revisão crítica do trabalho do testador V2 e do sistema completo, com foco em produção (o usuário já tem
+0001–0004 com dados reais e vai rodar `supabase/atualizar_v2.sql`).
+
+### 8.1 Linha de base
+Antes de qualquer mudança: `build`, `lint`, `npm test` (92/92), `supabase/tests/run.sh` e E2E (61/61) — tudo verde,
+como relatado na seção 7. Os specs V2 foram lidos um a um: valores esperados calculados a partir das tabelas cruas
+(não das RPCs), sem `test.skip`/`fixme`; os `waitForTimeout` restantes estão em specs de screenshot e no teste
+"não reabre o Resumo do dia" (espera negativa — aceitável). Fragilidades encontradas e corrigidas: ver 8.3.
+
+### 8.2 Segurança e atualização no Supabase real
+- **Fresh install × atualização são idênticos:** `pg_dump --schema-only` de (stub + `instalar_tudo.sql` novo) e de
+  (stub + `instalar_tudo.sql` da V1 `c512d8b` + `atualizar_v2.sql`) — **sem nenhuma diferença**, inclusive
+  GRANTs/políticas/triggers. Ou seja: o banco de produção atualizado fica exatamente igual ao testado.
+- **Default privileges do Supabase** (ALL para anon/authenticated em tabela, view, sequência e função novas): o stub
+  reproduz isso; o 0005 revoga anon das 6 tabelas e 6 views novas, e o bloco final revoga EXECUTE de anon em **todas**
+  as funções do schema e de authenticated nas funções de trigger. Não há sequências (uuid), mas o teste
+  `04_seguranca_fuso_test.sql` agora também confere **sequências** (anon sem usage/select/update) e que **nenhuma
+  `rpc_*` tem overload** (o `drop function` das assinaturas antigas + recriação; GRANT EXECUTE para authenticated
+  conferido nas 7 RPCs).
+- RLS em todas as tabelas, views `security_invoker`, `security definer` com `search_path` fixo (testes 04/05);
+  triggers de mesma empresa cobrem party, unidade, centro de custo, conta bancária, cliente (0003) e categoria
+  (0002); `matched_id` da conciliação validado pelo trigger `bank_statement_reconcile` (empresa, conta e sinal);
+  `rpc_reconciliation_suggestions` é `security invoker` (RLS) e junta só candidatos da empresa da linha — E2E 08-i
+  confirma `[]` para conta de outra empresa.
+- **SQL Editor:** sem `create index concurrently`/`alter type ... add value`; o arquivo roda numa transação só
+  (`psql -1` na simulação). Acrescentado `notify pgrst, 'reload schema'` no fim do 0005 (PostgREST enxerga colunas,
+  views e RPCs novas na hora; só dispara no COMMIT). As mensagens NOTICE "... does not exist, skipping" são
+  normais (documentado no README).
+- **Simulação de produção** (`instalar_tudo.sql` V1 + seed antigo `0d836e4` + 2ª empresa, cliente inativo, clientes
+  com nome repetido, cliente "Administrativo", acentos, contas com fornecedor em texto, avulso): `atualizar_v2.sql`
+  2× → contagens e somas de 13 tabelas/views V1 idênticas antes/depois; `04_seguranca_fuso_test.sql` OK no banco
+  atualizado; centros de custo "Obra – …" criados (repetidos com "(2)"); inativo → status `inativo`;
+  `j1_unidades.sql` 2× idempotente.
+- **Edge Function `admin-users`:** sem alteração desde a V1 (`git diff c512d8b -- supabase/functions` vazio); a
+  criação de empresa por ela dispara o trigger novo dos centros de custo padrão no banco. **Não precisa republicar.**
+
+### 8.3 Problemas encontrados e corrigidos
+
+| # | Problema | Correção |
+|---|---|---|
+| R1 | **"Todas" ≠ soma das unidades** sem explicação: depois da atualização, TODOS os dados da V1 ficam sem unidade; ao escolher J1 Engenharia/Arquitetura eles "somem" e não havia como vê-los. | Pseudo-unidade **"Sem unidade"** (uuid zero): RPCs do 0005 aceitam `p_business_unit_id = '00000000-…'` (= só `business_unit_id is null`); pílula "Sem unidade" aparece só quando existem registros sem unidade; listas/alertas/Próximos vencimentos filtram `is null`; coluna Unidade mostra "Sem unidade"; tooltip em "Todas". Testes: SQL (fluxo "Sem unidade" e **Todas = Eng + Arq + Sem** no fluxo e na DRE) e E2E 08-b (as 4 pílulas; todos os KPIs, Fluxo, DRE, DRE x Caixa e Contas a Pagar; soma conferida campo a campo). |
+| R2 | **Custos J1 na obra ignoravam lançamentos avulsos**: um avulso de saída com o centro "Obra – X" não entrava no custo da obra (só contas a pagar), embora o formulário de avulso ofereça centros de obra. | `obra_costs_view`/`clients_view`: custos J1 = contas a pagar + avulsos de **saída** com centro de obra (entrada não conta; caixinha intacta). Aba "Custos J1 na obra" lista as duas origens (coluna **Origem**) e filtra só por centro de custo de obra (igual à view). `FINANCE_KEYS` invalida `obra_costs_view`/`clients_view`. Teste SQL novo. |
+| R3 | **Logout global**: "Sair" no computador derrubava a sessão do celular. | `signOut({ scope: 'local' })` (também no bloqueio de usuário inativo). E2E novo em 01-auth: o "Sair" chama `/logout?scope=local` (204), o token do navegador é revogado (403) e a sessão de outro "dispositivo" continua válida (200 + consulta REST). |
+| R4 | **Importação de planilhas reais**: coluna "ITEM" (nº da linha) roubava a DESCRIÇÃO; cabeçalho em duas linhas (VALOR mesclado sobre CRÉDITO/DÉBITO) não era reconhecido; linha de total sem rótulo virava lançamento; pasta com várias abas lia só a 1ª. | Prioridade de alias por coluna; cabeçalho de 2 linhas; linha só com números ignorada; lê a 1ª aba que tem o cabeçalho. 3 testes unitários + E2E (08-h) com .xlsx de 2 abas, título e "VALOR" mesclados (`columnSpan`/`rowSpan`), valores "R$ 45.000,00" em texto, linhas vazias e TOTAL com/sem rótulo. |
+| R5 | "Hoje" do frontend usava o relógio local do navegador; o banco usa `today_br()`. | `todayISO()` no fuso America/Sao_Paulo (teste unitário com relógio às 23:30 de Brasília / 02:30 UTC). |
+| R6 | "Próximos vencimentos" sem ordem estável para contas com a mesma data (E2E 07 comparando admin × usuário falhou 1×). | Ordenação determinística (data, pagar/receber, descrição, id) e `order('id')` nos alertas. |
+| R7 | Formulários de modal reiniciados em `useEffect` (depois do paint): texto digitado logo ao abrir podia ser apagado (falha intermitente no E2E 08-f, "Informe o nome."). | Reset em `useLayoutEffect` nos 8 modais de formulário. |
+| R8 | `rowCells()` dos E2E lia a linha sem esperar (falha intermitente em 08-d). | `rowCells` aguarda a linha ficar visível. |
+| R9 | README desatualizado (instalação falava em 4 migrations) e sem guia de atualização. | Seção **"Atualizando para a Versão 2"** (passo a passo para leigo, primeiros passos, "Todas × Sem unidade", Edge Function) + tabela de problemas comuns da V2. |
+
+Visual: screenshots 01–25 e mobile regenerados e inspecionados (tema escuro, verde `#009D71`, textos pt-BR, sem
+overflow em 390px — conferido pelos specs 08-a); a pílula "Sem unidade" aparece nas telas com seletor de unidade
+(o seed tem lançamentos sem unidade).
+
+### 8.4 Riscos restantes
+- O stub/mini-GoTrue continuam aproximações do Supabase (seção 4); a equivalência do schema foi provada por dump,
+  mas o SQL Editor real não foi executado daqui.
+- Linhas de dados com célula **mesclada na vertical** (ex.: mesmo favorecido para 2 linhas) chegam com o favorecido
+  vazio na 2ª linha (o import não "preenche para baixo" para não inventar dados) — aparece na pré-visualização.
+- Conciliação manual permite casar valores diferentes (tarifas/juros); a diferença fica visível no card da conta.
+
+### 8.5 Resultado final das suítes (após as correções)
+
+| Suite | Resultado |
+|---|---|
+| `npm run build` | OK — sem aviso de chunk |
+| `npm run lint` | OK — 0 problemas |
+| `npm test` | **96/96** (92 + 3 de planilha real + 1 de fuso) |
+| `bash supabase/tests/run.sh` | OK — 5 arquivos + seed (novos: sequências/anon, RPC sem overload, "Sem unidade", Todas = soma, custos J1 com avulso) |
+| `npm run test:e2e -- --trace off` | **62/62** (61 + logout local), stack recriada do zero; screenshots 01–25 e mobile regenerados |
+| Simulação V1 → V2 (`atualizar_v2.sql` 2×) | OK — dados V1 intactos, segurança OK, `j1_unidades.sql` idempotente |
+| Schema fresh × atualizado (`pg_dump -s`) | idênticos |
+

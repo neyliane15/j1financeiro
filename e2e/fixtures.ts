@@ -106,6 +106,8 @@ export async function expectNoHorizontalOverflow(page: Page) {
 
 /** Texto normalizado das células de uma linha (espaços colapsados, NBSP -> espaço). */
 export async function rowCells(row: ReturnType<Page['locator']>) {
+  // allInnerTexts() não espera: aguarda a linha aparecer (dados ainda carregando => [] e falha intermitente)
+  await row.first().waitFor({ state: 'visible' })
   const cells = await row.locator('td,th').allInnerTexts()
   return cells.map((c) => c.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim())
 }
@@ -130,8 +132,8 @@ export async function signedClient(email: string, password: string) {
 }
 
 /**
- * Sessão nova a cada chamada: o logout pela UI (supabase.auth.signOut(), escopo global)
- * revoga todas as sessões do admin, então uma sessão em cache deixaria de valer.
+ * Sessão nova a cada chamada (independente das sessões abertas pela UI nos testes).
+ * O "Sair" da UI usa signOut({ scope: 'local' }) e só revoga a sessão daquele navegador.
  */
 export async function adminClient() {
   return (await signedClient(ADMIN_EMAIL, ADMIN_PASSWORD)).client

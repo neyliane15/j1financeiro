@@ -45,7 +45,7 @@ import { CostCenterSelect, UnitName, useCostCenters } from '@/components/empresa
 import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, monthLongLabel } from '@/lib/format'
 import { usePeriod } from '@/hooks/usePeriod'
-import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { unitEq, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import { unwrap, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
 
 type Mode = 'realizado' | 'projetado'
@@ -314,7 +314,7 @@ function CashTransactionsSection({ start, end, label }: { start: string; end: st
     key: ['cash_transactions', start, end, bu.selectedId],
     select: '*, categories(name)',
     range: { transaction_date: [start, end] },
-    eq: bu.selectedId ? { business_unit_id: bu.selectedId } : undefined,
+    eq: unitEq(bu.selectedId),
     order: [{ column: 'transaction_date', ascending: false }, { column: 'created_at', ascending: false }],
   })
   const [editing, setEditing] = useState<TxRow | 'new' | null>(null)

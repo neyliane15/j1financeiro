@@ -192,3 +192,51 @@ describe('CSV', () => {
     ])
   })
 })
+
+describe('planilhas reais (revisão V2)', () => {
+  it('"ITEM" (nº da linha) não rouba a coluna DESCRIÇÃO', () => {
+    const rows = [
+      ['ITEM', 'FAVORECIDO', 'CATEGORIA', 'DESCRIÇÃO', 'CRÉDITO', 'DÉBITO'],
+      [1, 'SILFERRO', 'MATERIAL', 'FERRO / ARAME', '', 'R$ 15.804,80'],
+    ]
+    const h = findHeaderRow(rows)
+    expect(h?.columns.descricao).toBe(3)
+    const r = parsePlanilha(rows, { defaultDate: '2026-01-10' })
+    expect(r.rows[0]).toMatchObject({ description: 'FERRO / ARAME', supplier: 'SILFERRO', type: 'saida', amount: 15804.8 })
+  })
+
+  it('cabeçalho em duas linhas (células mescladas: VALOR → CRÉDITO | DÉBITO)', () => {
+    const rows = [
+      ['RESUMO DE CAIXA DE OBRA'],
+      ['DATA', 'FAVORECIDO', 'CATEGORIA', 'SUB-CATEGORIA', 'DESCRIÇÃO', 'PGTº', 'VALOR', null, 'SALDO'],
+      [null, null, null, null, null, null, 'CRÉDITO', 'DÉBITO', null],
+      ['17/11/2025', 'J1 ENGENHARIA', 'CRÉDITO', 'CAIXA', 'CAIXA DE OBRA', 'PIX', '45.000,00', null, '45.000,00'],
+      ['18/11/2025', 'CREA', 'LEGALIZAÇÃO', 'LEGALIZAÇÃO', 'ART', 'PIX', null, 'R$ 4.000,00', '41.000,00'],
+    ]
+    const h = findHeaderRow(rows)
+    expect(h?.index).toBe(2)
+    expect(h?.columns).toMatchObject({ data: 0, favorecido: 1, categoria: 2, descricao: 4, credito: 6, debito: 7, saldo: 8 })
+    const r = parsePlanilha(rows, { defaultDate: '2026-01-10' })
+    expect(r.rows.map((x) => [x.entry_date, x.type, x.amount, x.saldo])).toEqual([
+      ['2025-11-17', 'entrada', 45000, 45000],
+      ['2025-11-18', 'saida', 4000, 41000],
+    ])
+  })
+
+  it('ignora linhas vazias, TOTAL (com ou sem rótulo) e valores como texto com "R$"', () => {
+    const rows = [
+      ['FAVORECIDO', 'CATEGORIA', 'DESCRIÇÃO', 'CRÉDITO', 'DÉBITO', 'SALDO'],
+      ['J1', 'CRÉDITO', 'APORTE', 'R$ 45.000,00', '', 'R$ 45.000,00'],
+      [null, null, null, null, null, null],
+      ['', '', '', '', '', ''],
+      ['LOJA', 'MATERIAL', 'CIMENTO', '', '1.234,56', '43.765,44'],
+      ['TOTAL', null, null, '45.000,00', '1.234,56', '43.765,44'],
+      [null, null, null, 45000, 1234.56, 43765.44],
+    ]
+    const r = parsePlanilha(rows, { defaultDate: '2026-01-10' })
+    expect(r.rows).toHaveLength(2)
+    expect(r.rows.every((x) => x.errors.length === 0)).toBe(true)
+    expect(r.totals).toEqual({ credito: 45000, debito: 1234.56, saldo: 43765.44 })
+    expect(r.skipped).toBe(4)
+  })
+})

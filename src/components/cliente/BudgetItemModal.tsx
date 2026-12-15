@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, useLayoutEffect } from 'react'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
@@ -69,7 +69,8 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
   const [saving, setSaving] = useState(false)
   const editing = !!item
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setErrors({})
     setForm(

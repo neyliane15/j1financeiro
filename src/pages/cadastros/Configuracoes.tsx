@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, useLayoutEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Building, CirclePause, Landmark, Layers, Pencil, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react'
@@ -226,7 +226,8 @@ function UnitModal({ open, onClose, unit }: { open: boolean; onClose: () => void
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setName(unit?.name ?? '')
     setDescription(unit?.description ?? '')
@@ -526,7 +527,8 @@ function BankModal({ open, onClose, bank }: { open: boolean; onClose: () => void
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setErrors({})
     setF({
@@ -851,7 +853,8 @@ function CenterModal({ open, onClose, center }: { open: boolean; onClose: () => 
   const [saving, setSaving] = useState(false)
   const isObra = center?.kind === 'obra'
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setName(center?.name ?? '')
     setUnit(center?.business_unit_id ?? '')

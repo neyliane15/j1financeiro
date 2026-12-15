@@ -56,6 +56,9 @@ export const FINANCE_KEYS: QueryKey[] = [
   // V2: saldos por conta e sugestões de conciliação dependem dos lançamentos
   ['bank_account_balances_view'],
   ['rpc_reconciliation_suggestions'],
+  // custos J1 na obra (contas a pagar / avulsos com centro de custo de obra)
+  ['obra_costs_view'],
+  ['clients_view'],
 ]
 
 export const PAYMENT_METHODS = [

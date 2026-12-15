@@ -185,9 +185,19 @@ test('configurações: unidades, contas bancárias e centros de custo; cliente c
   await confirmDelete(page, 'Excluir unidade')
   await expect(toast(page, 'Unidade excluída.')).toBeVisible()
   expect((await api.from('business_units').select('name').order('name')).data).toEqual([{ name: 'Engenharia' }, { name: 'J1 Arquitetura' }])
-  // agora o seletor aparece no Dashboard
+  // agora o seletor aparece no Dashboard (+ "Sem unidade": as contas criadas antes das unidades ficaram sem unidade)
   await page.goto('/empresa')
-  await expect(page.getByRole('radiogroup', { name: 'Unidade de negócio' }).getByRole('radio')).toHaveText(['Todas', 'Engenharia', 'J1 Arquitetura'])
+  const semUnidade = await Promise.all(
+    ['accounts_payable', 'accounts_receivable', 'cash_transactions'].map(async (t) =>
+      (await api.from(t).select('id').is('business_unit_id', null)).data?.length ?? 0),
+  )
+  expect(semUnidade.reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
+  await expect(page.getByRole('radiogroup', { name: 'Unidade de negócio' }).getByRole('radio')).toHaveText([
+    'Todas',
+    'Engenharia',
+    'J1 Arquitetura',
+    'Sem unidade',
+  ])
 
   // ---------- contas bancárias ----------
   await page.goto('/cadastros/configuracoes?aba=bancos')

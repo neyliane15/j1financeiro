@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import { Input } from '@/components/ui/Input'
@@ -77,7 +77,8 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
   const [saving, setSaving] = useState(false)
   const editing = !!entry
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setErrors({})
     setForm(

@@ -235,7 +235,7 @@ export function SubcategoryInput({
 export function UnitName({ id }: { id: string | null | undefined }) {
   const { data } = useBusinessUnitsQuery()
   const u = id ? data?.find((x) => x.id === id) : undefined
-  if (!u) return <span className="text-muted">—</span>
+  if (!u) return <span className="whitespace-nowrap text-[13px] text-muted">{id ? '—' : 'Sem unidade'}</span>
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]">
       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: u.color || '#009D71' }} />

@@ -132,29 +132,90 @@ export type ObraPayable = AccountPayableView & {
   business_unit_id?: string | null
 }
 
-/** Contas a pagar da J1 alocadas na obra (client_id da obra ou centro de custo da obra). */
+/**
+ * Custos da J1 alocados na obra = contas a pagar + lançamentos avulsos de SAÍDA com o centro de custo
+ * (kind 'obra') desta obra — mesma regra de obra_costs_view.total_custos_j1.
+ */
+export interface ObraCostRow {
+  id: string
+  origem: 'pagar' | 'avulso'
+  date: string
+  supplier: string | null
+  description: string
+  category_name: string | null
+  status: string
+  paid_date: string | null
+  /** valor considerado no custo (conta: valor; avulso: valor) */
+  amount: number
+  /** valor pago (conta paga: paid_amount ?? amount; avulso: amount) */
+  paid: number | null
+}
+
 export function useObraPayables(clientId: string | undefined) {
   const companyId = useActiveCompanyId()
   return useQuery({
     queryKey: ['accounts_payable_view', 'obra', companyId, clientId ?? ''],
     enabled: !!clientId && !!companyId,
-    queryFn: async () => {
+    queryFn: async (): Promise<ObraCostRow[]> => {
       const centers =
         unwrap<Pick<CostCenter, 'id'>[]>(
-          await supabase.from('cost_centers').select('id').eq('company_id', companyId!).eq('client_id', clientId!),
-        ) ?? []
-      const ors = [`client_id.eq.${clientId}`]
-      if (centers.length) ors.push(`cost_center_id.in.(${centers.map((c) => c.id).join(',')})`)
-      const rows =
-        unwrap<ObraPayable[]>(
           await supabase
-            .from('accounts_payable_view')
-            .select('*')
+            .from('cost_centers')
+            .select('id')
             .eq('company_id', companyId!)
-            .or(ors.join(','))
-            .order('due_date', { ascending: true }),
+            .eq('client_id', clientId!)
+            .eq('kind', 'obra'),
         ) ?? []
-      return rows.map((r) => ({ ...r, amount: num(r.amount), paid_amount: r.paid_amount === null ? null : num(r.paid_amount) }))
+      if (!centers.length) return []
+      const ids = centers.map((c) => c.id)
+      const [p, t] = await Promise.all([
+        supabase
+          .from('accounts_payable_view')
+          .select('*')
+          .eq('company_id', companyId!)
+          .in('cost_center_id', ids)
+          .order('due_date', { ascending: true }),
+        supabase
+          .from('cash_transactions')
+          .select('id, transaction_date, description, amount, supplier, categories(name)')
+          .eq('company_id', companyId!)
+          .eq('type', 'saida')
+          .in('cost_center_id', ids)
+          .order('transaction_date', { ascending: true }),
+      ])
+      const pays = (unwrap<ObraPayable[]>(p) ?? []).map<ObraCostRow>((r) => ({
+        id: r.id,
+        origem: 'pagar',
+        date: r.due_date,
+        supplier: r.supplier ?? null,
+        description: r.description,
+        category_name: r.category_name ?? null,
+        status: r.status,
+        paid_date: r.paid_date ?? null,
+        amount: num(r.amount),
+        paid: r.paid_date ? num(r.paid_amount ?? r.amount) : null,
+      }))
+      type Tx = {
+        id: string
+        transaction_date: string
+        description: string
+        amount: number
+        supplier: string | null
+        categories: { name: string } | null
+      }
+      const txs = (unwrap<Tx[]>(t) ?? []).map<ObraCostRow>((r) => ({
+        id: r.id,
+        origem: 'avulso',
+        date: r.transaction_date,
+        supplier: r.supplier,
+        description: r.description,
+        category_name: r.categories?.name ?? null,
+        status: 'pago',
+        paid_date: r.transaction_date,
+        amount: num(r.amount),
+        paid: num(r.amount),
+      }))
+      return [...pays, ...txs].sort((a, b) => a.date.localeCompare(b.date))
     },
   })
 }

@@ -65,9 +65,21 @@ export function toISODate(date: Date = new Date()): string {
   return format(date, 'yyyy-MM-dd')
 }
 
-/** Hoje em 'yyyy-MM-dd'. */
+/**
+ * Hoje em 'yyyy-MM-dd' no fuso de Brasília (o mesmo "hoje" de public.today_br() no banco):
+ * alertas "vence hoje", "em atraso" e o Resumo do dia não mudam se o computador estiver em outro fuso.
+ */
 export function todayISO(): string {
-  return toISODate(new Date())
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+  } catch {
+    return toISODate(new Date())
+  }
 }
 
 /**

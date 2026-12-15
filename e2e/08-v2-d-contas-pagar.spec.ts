@@ -98,7 +98,8 @@ test('conta com fornecedor do cadastro + unidade + centro de obra + banco: entra
   await page.getByRole('radio', { name: 'Custos J1 na obra' }).click()
   const custos = page.getByRole('table', { name: 'Custos J1 na obra' })
   const cr = custos.locator('tbody tr', { hasText: DESC })
-  expect((await rowCells(cr))).toEqual([br(due), 'PINTURAS LIMA', DESC, 'Mão de obra', 'Pendente', '—', brl(2750)])
+  await expect(cr).toBeVisible() // rowCells não espera: aguarda a linha carregar
+  expect((await rowCells(cr))).toEqual([br(due), 'Conta a pagar', 'PINTURAS LIMA', DESC, 'Mão de obra', 'Pendente', '—', brl(2750)])
   await expect(custos.locator('tfoot')).toContainText(brl(custosJ1 + 2750))
   await expectLabelValue(page, 'Custos J1', custosJ1 + 2750)
 })

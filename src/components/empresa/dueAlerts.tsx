@@ -8,7 +8,7 @@ import { cn } from '@/components/ui/cn'
 import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, todayISO } from '@/lib/format'
 import { useAuth } from '@/contexts/AuthContext'
-import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { applyUnitFilter, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { ACCOUNTS_CONFIG, normalizeAccount, type AccountRow, type AccountsKind, type AnyAccountView } from './accounts-model'
 import { addDaysISO, atrasoLabel, dueInfo, type DueInfo } from './due'
@@ -48,8 +48,8 @@ export function useDueAlerts() {
           .eq('company_id', activeCompanyId!)
           .is(settledField, null)
           .lte('due_date', limit)
-        if (selectedId) b = b.eq('business_unit_id', selectedId)
-        return b.order('due_date').limit(500)
+        b = applyUnitFilter(b, selectedId)
+        return b.order('due_date').order('id').limit(500)
       }
       const [p, r] = await Promise.all([
         fetch('accounts_payable_view', 'paid_date'),

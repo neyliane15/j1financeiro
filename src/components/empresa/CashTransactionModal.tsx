@@ -4,7 +4,7 @@ import { Button, CurrencyInput, Input, Modal, Select, cn, useToast } from '@/com
 import { supabase } from '@/lib/supabase'
 import { todayISO } from '@/lib/format'
 import { unwrap, useActiveCompanyId, useInvalidatingMutation } from '@/hooks/useSupabaseQuery'
-import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { formUnitDefault, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import type { AccountV2Fields, CashTransaction, CashType } from '@/lib/types'
 import { FINANCE_KEYS, friendlyError, num, useCategories } from './shared'
 import { DEFAULT_SUBCATEGORIES, SUBCATEGORY_ON_ACCOUNTS } from './accounts-model'
@@ -50,7 +50,7 @@ export function CashTransactionModal({
   const [description, setDescription] = useState(row?.description ?? initial?.description ?? '')
   const [categoryId, setCategoryId] = useState(row?.category_id ?? '')
   const [amount, setAmount] = useState<number | null>(row ? num(row.amount) : (initial?.amount ?? null))
-  const [unitId, setUnitId] = useState(row ? (row.business_unit_id ?? '') : (bu.selectedId ?? ''))
+  const [unitId, setUnitId] = useState(row ? (row.business_unit_id ?? '') : formUnitDefault(bu.selectedId))
   const [costCenterId, setCostCenterId] = useState(row?.cost_center_id ?? '')
   const [bankAccountId, setBankAccountId] = useState(row?.bank_account_id ?? initial?.bank_account_id ?? '')
   const [subcategory, setSubcategory] = useState(row?.subcategory ?? '')

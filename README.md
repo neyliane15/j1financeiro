@@ -47,10 +47,13 @@ deste projeto num repositório do GitHub.
 
 As migrations ficam em `supabase/migrations/` e devem ser aplicadas **uma única
 vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` →
-`0004_relatorios.sql`.
+`0004_relatorios.sql` → `0005_v2.sql`.
+
+> **Já usa o Prumo (versão 1)?** Não rode `instalar_tudo.sql` de novo: siga
+> [Atualizando para a Versão 2](#atualizando-para-a-versão-2).
 
 **Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
-cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 4 migrations juntas,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 5 migrations juntas,
 já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 
 **Opção A2 — pelo painel, arquivo por arquivo:**
@@ -58,7 +61,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
    **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
    "Success. No rows returned".
-3. Repita (nova query) para `0002`, `0003` e `0004`, nessa ordem.
+3. Repita (nova query) para `0002`, `0003`, `0004` e `0005`, nessa ordem.
 4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
    respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
    esperado — cada arquivo só roda uma vez).
@@ -67,7 +70,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 ```bash
 npx supabase login
 npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
-npx supabase db push                              # aplica 0001..0004 em ordem
+npx supabase db push                              # aplica 0001..0005 em ordem
 ```
 
 Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
@@ -176,6 +179,74 @@ Em **Authentication**:
 | "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
 | Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
 | Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Atualizando para a Versão 2
+
+A Versão 2 traz **unidades de negócio** (J1 Engenharia / J1 Arquitetura), **centros de custo** (custos da J1
+alocados na obra), **contas bancárias e conciliação bancária**, **cadastros** (fornecedores, colaboradores,
+prestadores), **status e arquivo de obras**, a **caixinha no formato da planilha** (com importação/exportação
+Excel) e os **alertas do dia** no Dashboard. Se você já usa o sistema (rodou o `instalar_tudo.sql` antigo), faça
+**uma vez**, nesta ordem:
+
+**1. Atualizar o banco (obrigatório, ~1 minuto)**
+1. No Supabase, abra **SQL Editor → New query**.
+2. Abra o arquivo [`supabase/atualizar_v2.sql`](supabase/atualizar_v2.sql), copie **todo** o conteúdo, cole no
+   editor e clique em **Run**.
+3. Deve aparecer *"Success. No rows returned"*. Avisos (NOTICE) do tipo *"... does not exist, skipping"* são
+   normais. Se aparecer um **erro** (ERROR), nada foi alterado (a atualização roda inteira ou não roda) — anote a
+   mensagem e veja a tabela abaixo.
+
+   A atualização **não apaga nem altera** contas, clientes, caixas e orçamentos já cadastrados: só cria tabelas e
+   colunas novas, recria os relatórios e cria os centros de custo ("Administrativo", "Comercial" e um
+   "Obra – <cliente>" para cada cliente). Rodar de novo por engano não causa problema.
+
+**2. Criar as unidades J1 Engenharia e J1 Arquitetura (opcional)**
+1. Nova query no SQL Editor; cole o conteúdo de [`supabase/j1_unidades.sql`](supabase/j1_unidades.sql).
+2. No topo do script, troque `'J1'` em `v_nome_empresa` por um trecho do **nome da sua empresa** como está
+   cadastrado (ex.: `'J1 Constru'`). Se quiser que as obras atuais **não** sejam ligadas à J1 Arquitetura, troque
+   `v_atribuir_obras` para `false`.
+3. **Run.** A mensagem final diz quantas obras foram ligadas à J1 Arquitetura. (Dá para criar/editar unidades
+   também pela tela **Cadastros → Configurações → Unidades de negócio**.)
+
+**3. Publicar o site novo** — a Vercel publica sozinha quando o código novo chega ao GitHub. Se não publicar, em
+**Vercel → Deployments** clique nos três pontinhos do último deploy → **Redeploy**.
+
+**4. Recarregar o navegador** — abra o site e aperte **Ctrl+F5** (no Mac, **Cmd+Shift+R**) para não ficar com a
+versão antiga em cache. No celular, feche e abra a aba.
+
+**5. Primeiros passos na V2**
+1. **Cadastros → Configurações → Contas bancárias:** cadastre cada conta (banco, agência, conta, PIX) com o
+   **saldo inicial** e a **data** desse saldo (ex.: o saldo do extrato no dia 1º). É a base da conciliação.
+2. **Cadastros → Configurações → Unidades de negócio:** confira J1 Engenharia / J1 Arquitetura (passo 2).
+3. **Cadastros → Fornecedores / Colaboradores / Prestadores de Serviço:** cadastre quem você paga (CPF/CNPJ, PIX,
+   dados bancários). Nas contas a pagar e na caixinha você passa a escolher o cadastro.
+4. **Cliente → Caixa do Cliente → Importar:** importe a planilha "RESUMO DE CAIXA DE OBRA" (.xlsx ou .csv). O
+   sistema acha o cabeçalho (FAVORECIDO, CATEGORIA, SUB-CATEGORIA, DESCRIÇÃO, PGTº, CRÉDITO, DÉBITO), ignora
+   títulos, linhas vazias e a linha TOTAL, aceita valores como "R$ 45.000,00" e mostra uma pré-visualização antes
+   de gravar.
+5. **Empresa → Conciliação → Importar extrato:** importe o extrato do banco (OFX ou CSV) e concilie as linhas com
+   as contas pagas/recebidas.
+
+> **"Todas" × "Sem unidade":** no seletor de unidade, **Todas** soma as unidades **e** os lançamentos sem
+> unidade. Depois da atualização, tudo que já existia fica "sem unidade"; a pílula **Sem unidade** mostra
+> exatamente esses registros (para você classificar aos poucos, editando a conta e escolhendo a unidade). Ela some
+> quando não houver mais nada sem unidade.
+
+> **Edge Function:** a `admin-users` **não** muda na V2 — não precisa publicar de novo.
+
+### Problemas comuns na V2
+
+| Sintoma | Causa provável / solução |
+|---|---|
+| Telas novas (Conciliação, Cadastros, Arquivo) mostram erro "relation ... does not exist" ou "Could not find the table" | O `atualizar_v2.sql` ainda não foi rodado (passo 1). |
+| Erro "column ... does not exist" logo depois de atualizar | O site carregou antes do banco: aguarde 1 minuto e aperte **Ctrl+F5**. |
+| O seletor "Unidade" não aparece no topo | A empresa ainda não tem unidades: rode o `j1_unidades.sql` (passo 2) ou crie em Cadastros → Configurações. |
+| Ao rodar `j1_unidades.sql`: "Nenhuma empresa com ... no nome" ou "Mais de uma empresa" | Ajuste `v_nome_empresa` com um trecho do nome que identifique só a sua empresa. |
+| Valores de J1 Engenharia + J1 Arquitetura não batem com "Todas" | Há lançamentos sem unidade (normal depois da atualização) — veja a pílula **Sem unidade**. |
+| Ao salvar uma conta: "Registro relacionado (...) inválido para esta empresa" | O fornecedor/banco/centro de custo escolhido é de outra empresa (admin com outra empresa selecionada). Selecione a empresa certa no topo. |
+| Importar planilha: "Cabeçalho não encontrado" | A planilha não tem a linha com CRÉDITO/DÉBITO e pelo menos mais duas colunas (FAVORECIDO, CATEGORIA, DESCRIÇÃO...). Formato `.xls` antigo não é aceito: salve como `.xlsx` ou `.csv`. |
+| Conciliação: diferença entre "Saldo sistema" e "Saldo extrato" | Saldo inicial/data da conta diferente do extrato, ou lançamentos ainda não conciliados/sem conta bancária. |
+| O "Resumo do dia" não abre | Ele abre **uma vez por dia** e só quando há contas vencendo hoje ou atrasadas. O sino do topo mostra a mesma lista a qualquer hora. |
 
 ## Desenvolvimento local
 

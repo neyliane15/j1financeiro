@@ -32,7 +32,7 @@ import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, parseISODate, todayISO } from '@/lib/format'
 import { ALL_START, presetPeriod, toMonthKey, usePeriod } from '@/hooks/usePeriod'
 import { unwrap, useActiveCompanyId, useInvalidatingMutation, useTable } from '@/hooks/useSupabaseQuery'
-import { useBusinessUnit } from '@/hooks/useBusinessUnit'
+import { formUnitDefault, unitEq, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import type { Client } from '@/lib/types'
 import { BusinessUnitSwitcher } from './BusinessUnitSwitcher'
 import {
@@ -119,7 +119,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const list = useTable<AnyAccountView>(cfg.view, {
     key: [cfg.view, 'list', period.start, period.end, unitId],
     range: { due_date: [period.start, period.end] },
-    eq: unitId ? { business_unit_id: unitId } : undefined,
+    eq: unitEq(unitId),
     order: [{ column: 'due_date' }, { column: 'description' }],
   })
   const categories = useCategories(cfg.categoryType)
@@ -232,7 +232,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       <BusinessUnitSwitcher />
       <PageHeader
         title={cfg.title}
-        subtitle={bu.selected ? `${cfg.subtitle} · ${bu.selected.name}` : cfg.subtitle}
+        subtitle={bu.selected ? `${cfg.subtitle} · ${bu.selected.name}` : bu.isNoUnit ? `${cfg.subtitle} · sem unidade` : cfg.subtitle}
         actions={
           <Button icon={<Plus size={16} />} onClick={() => setEditing('new')}>
             {cfg.newLabel}
@@ -678,7 +678,7 @@ export function AccountFormModal({
     due_date: row?.due_date ?? initial?.due_date ?? '',
     payment_method: row?.payment_method ?? initial?.payment_method ?? '',
     notes: row?.notes ?? initial?.notes ?? '',
-    business_unit_id: row ? (row.business_unit_id ?? '') : (initial?.business_unit_id ?? bu.selectedId ?? ''),
+    business_unit_id: row ? (row.business_unit_id ?? '') : (initial?.business_unit_id ?? formUnitDefault(bu.selectedId)),
     cost_center_id: row?.cost_center_id ?? initial?.cost_center_id ?? '',
     bank_account_id: row?.bank_account_id ?? initial?.bank_account_id ?? '',
   }))

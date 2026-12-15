@@ -89,19 +89,45 @@ export function fieldForHeader(cell: unknown): PlanilhaField | null {
 
 export type ColumnMap = Partial<Record<PlanilhaField, number>>
 
+/** Prioridade do alias (0 = nome principal). "ITEM" (às vezes só o nº da linha) perde para "DESCRIÇÃO". */
+function aliasRank(cell: unknown): { field: PlanilhaField; rank: number } | null {
+  const n = normalizeHeader(cell)
+  if (!n) return null
+  for (const [field, list] of Object.entries(ALIASES) as [PlanilhaField, string[]][]) {
+    const rank = list.indexOf(n)
+    if (rank >= 0) return { field, rank }
+  }
+  return null
+}
+
+function scanHeaderRow(row: unknown[] | undefined): ColumnMap {
+  const columns: ColumnMap = {}
+  const ranks: Partial<Record<PlanilhaField, number>> = {}
+  ;(row ?? []).forEach((cell, j) => {
+    const m = aliasRank(cell)
+    if (!m) return
+    if (columns[m.field] === undefined || m.rank < ranks[m.field]!) {
+      columns[m.field] = j
+      ranks[m.field] = m.rank
+    }
+  })
+  return columns
+}
+
 /**
  * Procura a linha de cabeçalho (ignora títulos como "RESUMO DE CAIXA DE OBRA", "CLIENTE:", "OBRA:").
- * Exige crédito ou débito e pelo menos 3 colunas reconhecidas.
+ * Exige crédito ou débito e pelo menos 3 colunas reconhecidas. Aceita cabeçalho em duas linhas (células
+ * mescladas na vertical: FAVORECIDO/CATEGORIA na linha de cima e CRÉDITO/DÉBITO embaixo de "VALOR").
  */
 export function findHeaderRow(rows: unknown[][], maxScan = 40): { index: number; columns: ColumnMap } | null {
   for (let i = 0; i < Math.min(rows.length, maxScan); i++) {
-    const columns: ColumnMap = {}
-    ;(rows[i] ?? []).forEach((cell, j) => {
-      const f = fieldForHeader(cell)
-      if (f && columns[f] === undefined) columns[f] = j
-    })
-    const count = Object.keys(columns).length
-    if ((columns.credito !== undefined || columns.debito !== undefined) && count >= 3) return { index: i, columns }
+    const columns = scanHeaderRow(rows[i])
+    if (columns.credito === undefined && columns.debito === undefined) continue
+    if (Object.keys(columns).length >= 3) return { index: i, columns }
+    if (i > 0) {
+      const merged: ColumnMap = { ...scanHeaderRow(rows[i - 1]), ...columns }
+      if (Object.keys(merged).length >= 3) return { index: i, columns: merged }
+    }
   }
   return null
 }
@@ -318,6 +344,7 @@ export function parsePlanilha(
     const cr = parseMoney(get(row, 'credito'))
     const db = parseMoney(get(row, 'debito'))
     const firstText = normalizeHeader(cells.find((c) => c) ?? '')
+    const rawDateText = text(get(row, 'data'))
 
     // linhas de total / saldo anterior / cabeçalho repetido
     if (SKIP_RE.test(firstText) && !category && !subcategory) {
@@ -325,6 +352,11 @@ export function parsePlanilha(
       continue
     }
     if (fieldForHeader(get(row, 'credito')) === 'credito' || fieldForHeader(get(row, 'debito')) === 'debito') {
+      skipped++
+      continue
+    }
+    // linha só com números (total/subtotal sem rótulo): nada de texto nem data
+    if (!supplier && !category && !subcategory && !description && !pgto && !notes && !rawDateText && (cr || db)) {
       skipped++
       continue
     }

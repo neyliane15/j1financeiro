@@ -13,6 +13,30 @@ import type { BusinessUnit } from '@/lib/types'
  */
 export const BUSINESS_UNIT_STORAGE_KEY = 'prumo.businessUnitId'
 export const BUSINESS_UNIT_PARAM = 'unidade'
+/**
+ * Pseudo-unidade "Sem unidade": só registros com business_unit_id nulo (ex.: lançamentos da V1).
+ * O backend (0005) entende este uuid em p_business_unit_id. "Todas" (null) = unidades + sem unidade.
+ */
+export const NO_UNIT_ID = '00000000-0000-0000-0000-000000000000'
+
+type FilterBuilder<B> = { eq: (col: string, v: string) => B; is: (col: string, v: null) => B }
+
+/** Aplica o filtro de unidade numa consulta do PostgREST (null = Todas: sem filtro). */
+export function applyUnitFilter<B extends FilterBuilder<B>>(b: B, unitId: string | null): B {
+  if (!unitId) return b
+  return unitId === NO_UNIT_ID ? b.is('business_unit_id', null) : b.eq('business_unit_id', unitId)
+}
+
+/** Filtro `eq` para useTable (null => is null). */
+export function unitEq(unitId: string | null): Record<string, string | null> | undefined {
+  if (!unitId) return undefined
+  return { business_unit_id: unitId === NO_UNIT_ID ? null : unitId }
+}
+
+/** Unidade sugerida para um formulário novo: a selecionada (nunca a pseudo-unidade "Sem unidade"). */
+export function formUnitDefault(unitId: string | null): string {
+  return unitId && unitId !== NO_UNIT_ID ? unitId : ''
+}
 
 function readMap(): Record<string, string> {
   try {
@@ -63,13 +87,40 @@ export function useBusinessUnitsQuery() {
   })
 }
 
+/** Há contas/lançamentos sem unidade? (mostra a pílula "Sem unidade") */
+function useHasRecordsWithoutUnit(enabled: boolean) {
+  const { activeCompanyId } = useAuth()
+  return useQuery({
+    queryKey: ['empresa', 'sem-unidade', activeCompanyId],
+    enabled: enabled && !!activeCompanyId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const results = await Promise.all(
+        ['accounts_payable', 'accounts_receivable', 'cash_transactions'].map((t) =>
+          supabase
+            .from(t)
+            .select('id')
+            .eq('company_id', activeCompanyId!)
+            .is('business_unit_id', null)
+            .limit(1),
+        ),
+      )
+      return results.some((r) => !r.error && (r.data?.length ?? 0) > 0)
+    },
+  })
+}
+
 export interface UseBusinessUnitResult {
   /** unidades ATIVAS (para seletores/pílulas) */
   units: BusinessUnit[]
   /** todas as unidades (inclui inativas — para exibir nomes em registros antigos) */
   allUnits: BusinessUnit[]
-  /** id selecionado (null = Todas) */
+  /** id selecionado (null = Todas; NO_UNIT_ID = só registros sem unidade) */
   selectedId: string | null
+  /** "Sem unidade" selecionado */
+  isNoUnit: boolean
+  /** há registros sem unidade (mostra a pílula "Sem unidade") */
+  hasRecordsWithoutUnit: boolean
   selected: BusinessUnit | null
   setSelected: (id: string | null) => void
   hasUnits: boolean
@@ -94,11 +145,16 @@ export function useBusinessUnit(): UseBusinessUnitResult {
   const fromUrl = params.get(BUSINESS_UNIT_PARAM)
   const raw = fromUrl || readStoredBusinessUnit(activeCompanyId)
   // depois de carregar a lista, descarta ids que não existem (ex.: unidade excluída, outra empresa)
-  const selectedId = raw && (q.isSuccess ? unitById.has(raw) : true) ? raw : null
+  const selectedId =
+    raw && (raw === NO_UNIT_ID ? allUnits.length > 0 || !q.isSuccess : q.isSuccess ? unitById.has(raw) : true)
+      ? raw
+      : null
+  const noUnitQ = useHasRecordsWithoutUnit(allUnits.length > 0)
 
   // URL explícita vence: guarda como preferência da empresa
   useEffect(() => {
-    if (fromUrl && q.isSuccess && unitById.has(fromUrl)) storeBusinessUnit(activeCompanyId, fromUrl)
+    if (fromUrl && q.isSuccess && (unitById.has(fromUrl) || fromUrl === NO_UNIT_ID))
+      storeBusinessUnit(activeCompanyId, fromUrl)
   }, [fromUrl, q.isSuccess, unitById, activeCompanyId])
 
   const setSelected = useCallback(
@@ -121,6 +177,8 @@ export function useBusinessUnit(): UseBusinessUnitResult {
     units,
     allUnits,
     selectedId,
+    isNoUnit: selectedId === NO_UNIT_ID,
+    hasRecordsWithoutUnit: !!noUnitQ.data || selectedId === NO_UNIT_ID,
     selected: selectedId ? (unitById.get(selectedId) ?? null) : null,
     setSelected,
     hasUnits: units.length > 0,

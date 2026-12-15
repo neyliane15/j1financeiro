@@ -21,8 +21,7 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
   const rows = payables.data ?? []
 
   const totalJ1 = costs.data?.total_custos_j1 ?? rows.reduce((s, r) => s + r.amount, 0)
-  const pagosJ1 =
-    costs.data?.custos_j1_pagos ?? rows.reduce((s, r) => s + (r.paid_date ? (r.paid_amount ?? r.amount) : 0), 0)
+  const pagosJ1 = costs.data?.custos_j1_pagos ?? rows.reduce((s, r) => s + (r.paid ?? 0), 0)
   const saidas = costs.data?.total_caixinha_saidas ?? saidasCaixinha
   const custoTotal = costs.data?.custo_total_obra ?? saidas + totalJ1
   const aportes = costs.data?.total_aportes ?? client.total_entradas
@@ -45,8 +44,8 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
         <Info size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
         <span>
           Estes custos são pagos com dinheiro da J1 e <strong>não abatem o caixa do cliente</strong>. Eles entram apenas no{' '}
-          <strong>custo total da obra</strong> (saídas da caixinha + custos J1). Para lançar, use Contas a Pagar com o
-          centro de custo desta obra.
+          <strong>custo total da obra</strong> (saídas da caixinha + custos J1). Para lançar, use Contas a Pagar (ou um
+          lançamento avulso de saída no Fluxo de Caixa) com o centro de custo desta obra.
         </span>
       </p>
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -64,13 +63,14 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
         <EmptyState
           icon={<HardHat size={22} />}
           title="Nenhum custo J1 nesta obra"
-          description="Contas a pagar com o centro de custo desta obra aparecem aqui."
+          description="Contas a pagar e lançamentos avulsos de saída com o centro de custo desta obra aparecem aqui."
         />
       ) : (
         <Table aria-label="Custos J1 na obra">
           <THead>
             <tr>
-              <TH>Vencimento</TH>
+              <TH>Data</TH>
+              <TH>Origem</TH>
               <TH>Fornecedor</TH>
               <TH>Descrição</TH>
               <TH>Categoria</TH>
@@ -81,8 +81,9 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
           </THead>
           <TBody>
             {rows.map((r) => (
-              <TR key={r.id}>
-                <TD className="whitespace-nowrap tabular-nums">{formatDate(r.due_date)}</TD>
+              <TR key={`${r.origem}-${r.id}`}>
+                <TD className="whitespace-nowrap tabular-nums">{formatDate(r.date)}</TD>
+                <TD className="whitespace-nowrap text-muted">{r.origem === 'pagar' ? 'Conta a pagar' : 'Avulso'}</TD>
                 <TD className="whitespace-nowrap">{r.supplier || <span className="text-muted">—</span>}</TD>
                 <TD className="min-w-[180px]">{r.description}</TD>
                 <TD className="whitespace-nowrap">{r.category_name || <span className="text-muted">—</span>}</TD>
@@ -91,14 +92,14 @@ export function CustosJ1Panel({ client, saidasCaixinha }: { client: ClientView; 
                 </TD>
                 <TD className="whitespace-nowrap tabular-nums">{r.paid_date ? formatDate(r.paid_date) : '—'}</TD>
                 <TD numeric className="font-medium">
-                  {formatBRL(r.paid_date ? (r.paid_amount ?? r.amount) : r.amount)}
+                  {formatBRL(r.amount)}
                 </TD>
               </TR>
             ))}
           </TBody>
           <TFoot>
             <tr>
-              <TD colSpan={6} className="text-muted">
+              <TD colSpan={7} className="text-muted">
                 Total custos J1
               </TD>
               <TD numeric>{formatBRL(totalJ1)}</TD>

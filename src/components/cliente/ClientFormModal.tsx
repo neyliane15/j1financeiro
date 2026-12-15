@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
@@ -78,7 +78,8 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
   const [saving, setSaving] = useState(false)
   const editing = !!client
 
-  useEffect(() => {
+  // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
+  useLayoutEffect(() => {
     if (!open) return
     setErrors({})
     setForm(

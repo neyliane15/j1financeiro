@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { formatBRL, formatDate, monthLabel, parseISODate, parseNumber, toISODate } from './format'
+import { describe, expect, it, vi } from 'vitest'
+import { formatBRL, formatDate, monthLabel, parseISODate, parseNumber, toISODate, todayISO } from './format'
 
 describe('formatBRL', () => {
   it('formata números e strings', () => {
@@ -60,5 +60,20 @@ describe('monthLabel', () => {
     expect(monthLabel('2026-01-01')).toBe('jan/26')
     expect(monthLabel('2026-12')).toBe('dez/26')
     expect(monthLabel(new Date(2025, 4, 1))).toBe('mai/25')
+  })
+})
+
+describe('todayISO (fuso de Brasília)', () => {
+  it('usa America/Sao_Paulo, igual a public.today_br()', () => {
+    vi.useFakeTimers()
+    try {
+      // 02:30 UTC de 16/12 = 23:30 de 15/12 em Brasília
+      vi.setSystemTime(new Date('2026-12-16T02:30:00Z'))
+      expect(todayISO()).toBe('2026-12-15')
+      vi.setSystemTime(new Date('2026-12-16T03:30:00Z'))
+      expect(todayISO()).toBe('2026-12-16')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

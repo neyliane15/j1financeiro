@@ -1244,6 +1244,11 @@ revoke truncate, references, trigger on all tables in schema public from anon, a
 --  * accounts_payable/receivable/cash_transactions: ao escolher um centro de
 --    custo de obra, client_id (payable) é preenchido com o cliente do centro;
 --    ao informar client_id sem centro de custo, usa o centro da obra.
+--  * Custos J1 na obra (obra_costs_view.total_custos_j1, clients_view.custos_j1)
+--    = contas a pagar + lançamentos avulsos de SAÍDA com o centro de custo
+--    da obra. Nenhum deles abate a caixinha do cliente.
+--  * RPCs: p_business_unit_id null = Todas (inclui registros sem unidade);
+--    o uuid zero ('00000000-0000-0000-0000-000000000000') = só "Sem unidade".
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -2122,11 +2127,21 @@ left join lateral (
    where e.client_id = c.id
 ) ce on true
 left join lateral (
-  select sum(p.amount) as total,
-         sum(coalesce(p.paid_amount, p.amount)) filter (where p.paid_date is not null) as pagos
-    from public.accounts_payable p
-    join public.cost_centers cc on cc.id = p.cost_center_id
-   where cc.client_id = c.id and cc.kind = 'obra'
+  -- custos da J1 na obra: contas a pagar + lançamentos avulsos de SAÍDA com o
+  -- centro de custo da obra (pagos com dinheiro da J1: não abatem a caixinha)
+  select sum(v.total) as total, sum(v.pago) as pagos
+    from (
+      select p.amount as total,
+             case when p.paid_date is not null then coalesce(p.paid_amount, p.amount) end as pago
+        from public.accounts_payable p
+        join public.cost_centers cc on cc.id = p.cost_center_id
+       where cc.client_id = c.id and cc.kind = 'obra'
+      union all
+      select t.amount, t.amount
+        from public.cash_transactions t
+        join public.cost_centers cc on cc.id = t.cost_center_id
+       where cc.client_id = c.id and cc.kind = 'obra' and t.type = 'saida'
+    ) v
 ) j1 on true;
 
 create view public.clients_view
@@ -2158,10 +2173,18 @@ left join lateral (
    where b.client_id = c.id
 ) bi on true
 left join lateral (
-  select sum(p.amount) as total
-    from public.accounts_payable p
-    join public.cost_centers cc on cc.id = p.cost_center_id
-   where cc.client_id = c.id and cc.kind = 'obra'
+  select sum(v.amount) as total
+    from (
+      select p.amount
+        from public.accounts_payable p
+        join public.cost_centers cc on cc.id = p.cost_center_id
+       where cc.client_id = c.id and cc.kind = 'obra'
+      union all
+      select t.amount
+        from public.cash_transactions t
+        join public.cost_centers cc on cc.id = t.cost_center_id
+       where cc.client_id = c.id and cc.kind = 'obra' and t.type = 'saida'
+    ) v
 ) j1 on true;
 
 create view public.bank_account_balances_view
@@ -2207,7 +2230,10 @@ cross join lateral (
 ) x;
 
 -- ---------------------------------------------------------------------
--- 11. RPCs de relatório com p_business_unit_id (null = todas)
+-- 11. RPCs de relatório com p_business_unit_id
+--     null = Todas (unidades + registros sem unidade);
+--     '00000000-0000-0000-0000-000000000000' = só registros SEM unidade
+--     (pílula "Sem unidade" do frontend; útil para classificar dados da V1).
 -- ---------------------------------------------------------------------
 drop function if exists public.rpc_dre_vs_cash(date, date, uuid);
 drop function if exists public.rpc_dre_summary(date, date, uuid);
@@ -2235,13 +2261,13 @@ as $$
       from public.accounts_receivable r, cid
      where r.company_id = cid.id and r.received_date is not null
        and r.received_date between p_start and p_end
-       and (p_business_unit_id is null or r.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or r.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
     union all
     select date_trunc('month', p.paid_date)::date, 0, coalesce(p.paid_amount, p.amount)
       from public.accounts_payable p, cid
      where p.company_id = cid.id and p.paid_date is not null
        and p.paid_date between p_start and p_end
-       and (p_business_unit_id is null or p.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or p.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
     union all
     select date_trunc('month', t.transaction_date)::date,
            case when t.type = 'entrada' then t.amount else 0 end,
@@ -2249,7 +2275,7 @@ as $$
       from public.cash_transactions t, cid
      where t.company_id = cid.id
        and t.transaction_date between p_start and p_end
-       and (p_business_unit_id is null or t.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or t.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   ),
   agg as (
     select m.month,
@@ -2285,13 +2311,13 @@ as $$
       from public.accounts_receivable r, cid
      where r.company_id = cid.id and r.received_date is null
        and r.due_date between p_start and p_end
-       and (p_business_unit_id is null or r.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or r.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
     union all
     select date_trunc('month', p.due_date)::date, 0, p.amount
       from public.accounts_payable p, cid
      where p.company_id = cid.id and p.paid_date is null
        and p.due_date between p_start and p_end
-       and (p_business_unit_id is null or p.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or p.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   ),
   agg as (
     select r.month, r.entradas, r.saidas,
@@ -2328,7 +2354,7 @@ as $$
       join cid on r.company_id = cid.id
       left join public.categories c on c.id = r.category_id
      where r.competence_date between p_start and p_end
-       and (p_business_unit_id is null or r.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or r.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
     union all
     select date_trunc('month', p.competence_date)::date,
            coalesce(c.dre_group, 'despesas_operacionais'::public.dre_group),
@@ -2338,7 +2364,7 @@ as $$
       join cid on p.company_id = cid.id
       left join public.categories c on c.id = p.category_id
      where p.competence_date between p_start and p_end
-       and (p_business_unit_id is null or p.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or p.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
     union all
     select date_trunc('month', t.transaction_date)::date,
            coalesce(c.dre_group, case when t.type = 'entrada' then 'receita_bruta'::public.dre_group
@@ -2349,7 +2375,7 @@ as $$
       join cid on t.company_id = cid.id
       left join public.categories c on c.id = t.category_id
      where t.transaction_date between p_start and p_end
-       and (p_business_unit_id is null or t.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or t.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   )
   select b.month, b.dre_group, b.category_name, sum(b.total)::numeric(14,2) as total
     from base b
@@ -2437,17 +2463,17 @@ as $$
   pg as (
     select p.* from public.accounts_payable p, cid
      where p.company_id = cid.id
-       and (p_business_unit_id is null or p.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or p.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   ),
   rc as (
     select r.* from public.accounts_receivable r, cid
      where r.company_id = cid.id
-       and (p_business_unit_id is null or r.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or r.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   ),
   ct as (
     select t.* from public.cash_transactions t, cid
      where t.company_id = cid.id
-       and (p_business_unit_id is null or t.business_unit_id = p_business_unit_id)
+       and (p_business_unit_id is null or t.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))
   )
   select json_build_object(
     'a_pagar_mes', (select coalesce(sum(p.amount), 0) from pg p, d
@@ -2468,7 +2494,7 @@ as $$
       + (select coalesce(sum(case when t.type = 'entrada' then t.amount else -t.amount end), 0) from ct t)),
     'total_clientes', (select count(*) from public.clients c, cid
                         where c.company_id = cid.id and c.active
-                          and (p_business_unit_id is null or c.business_unit_id = p_business_unit_id)),
+                          and (p_business_unit_id is null or c.business_unit_id is not distinct from nullif(p_business_unit_id, '00000000-0000-0000-0000-000000000000'::uuid))),
     'vence_hoje_pagar', (select coalesce(sum(p.amount), 0) from pg p, d
                           where p.paid_date is null and p.due_date = d.hoje),
     'qtd_vence_hoje_pagar', (select count(*) from pg p, d
@@ -2637,3 +2663,8 @@ begin
 end $$;
 
 revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+
+-- PostgREST (API do Supabase) recarrega o schema: colunas, views e RPCs novas
+-- ficam disponíveis na hora (sem isso o app pode ver "column not found" por
+-- alguns minutos). Só tem efeito no COMMIT.
+notify pgrst, 'reload schema';

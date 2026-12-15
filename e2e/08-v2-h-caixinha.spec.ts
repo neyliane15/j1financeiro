@@ -154,5 +154,41 @@ test.describe('importar / exportar / orçamento', () => {
     await d.getByLabel('Arquivo da planilha').setInputFiles((await download.path())!)
     await expect(d).toContainText(/Válidos\s*6/)
     await d.getByRole('button', { name: 'Cancelar' }).click()
+
+    // ---------- planilha "do mundo real": 2 abas, células mescladas, cabeçalho em 2 linhas, valores como texto ----------
+    const real = await writeXlsxFile([
+      { sheet: 'Resumo', data: [['Obra Itacoatiara — resumo geral'], ['Gerado à mão']] },
+      {
+        sheet: 'Caixa',
+        data: [
+          [{ value: 'RESUMO DE CAIXA DE OBRA', columnSpan: 9 }, null, null, null, null, null, null, null, null],
+          ['CLIENTE:', 'Cliente Planilha'],
+          [],
+          [
+            { value: 'DATA', rowSpan: 2 }, { value: 'FAVORECIDO', rowSpan: 2 }, { value: 'CATEGORIA', rowSpan: 2 },
+            { value: 'SUB-CATEGORIA', rowSpan: 2 }, { value: 'DESCRIÇÃO', rowSpan: 2 }, { value: 'PGTº', rowSpan: 2 },
+            { value: 'VALOR', columnSpan: 2 }, null, { value: 'SALDO', rowSpan: 2 },
+          ],
+          [null, null, null, null, null, null, 'CRÉDITO', 'DÉBITO', null],
+          ['15/01/2026', 'J1 ENGENHARIA', 'CRÉDITO', 'CAIXA', 'CAIXA DE OBRA', 'PIX', 'R$ 45.000,00', null, '45.000,00'],
+          [],
+          ['16/01/2026', 'LOJA DO CIMENTO', 'MATERIAL', 'BRUTO', 'CIMENTO', 'Boleto', null, '1.234,56', '43.765,44'],
+          [{ value: 'TOTAL', columnSpan: 6 }, null, null, null, null, null, '45.000,00', '1.234,56', '43.765,44'],
+          [null, null, null, null, null, null, 45000, 1234.56, 43765.44],
+        ],
+      },
+    ]).toBuffer()
+    await page.getByRole('button', { name: 'Importar planilha' }).first().click()
+    d = dialog(page, 'Importar planilha')
+    await d.getByLabel('Arquivo da planilha').setInputFiles({ name: 'caixa-real.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: real })
+    await expect(prev.locator('tbody tr')).toHaveCount(2)
+    await expect(d).toContainText(/Válidos\s*2/)
+    await expect(d).toContainText(/Com erro\s*0/)
+    await expect(d).toContainText(/Créditos\s*R\$\s*45\.000,00/)
+    await expect(d).toContainText(/Débitos\s*R\$\s*1\.234,56/)
+    await expect(prev.locator('tbody tr').nth(1)).toContainText('LOJA DO CIMENTO')
+    await expect(prev.locator('tbody tr').nth(1)).toContainText('16/01/2026')
+    await d.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(d).toBeHidden()
   })
 })

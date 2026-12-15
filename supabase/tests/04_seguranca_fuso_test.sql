@@ -60,6 +60,22 @@ begin
      and has_table_privilege('authenticated', c.oid, 'truncate');
   assert v_bad is null, 'authenticated com TRUNCATE em: ' || coalesce(v_bad, '');
 
+  -- 7b) anon sem acesso a sequências do schema public (default privileges
+  --     do Supabase dão ALL também em sequências novas)
+  select string_agg(c.relname, ', ') into v_bad
+    from pg_class c
+   where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'
+     and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage,select,update') else false end;
+  assert v_bad is null, 'anon com privilégio na sequência: ' || coalesce(v_bad, '');
+
+  -- 7c) nenhuma RPC com overload (PostgREST não resolve chamadas ambíguas;
+  --     0005 precisa ter removido as assinaturas antigas de 0004)
+  select string_agg(proname, ', ') into v_bad
+    from (select p.proname from pg_proc p
+           where p.pronamespace = 'public'::regnamespace and p.proname like 'rpc\_%'
+           group by p.proname having count(*) > 1) x;
+  assert v_bad is null, 'RPC com mais de uma assinatura: ' || coalesce(v_bad, '');
+
   -- 8) relatórios e helpers continuam disponíveis para authenticated
   for r in select unnest(array[
       -- assinaturas da V2 (0005: + p_business_unit_id)

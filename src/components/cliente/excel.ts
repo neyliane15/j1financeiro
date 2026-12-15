@@ -1,5 +1,6 @@
 import {
   EXPORT_COLUMNS,
+  findHeaderRow,
   exportTitleRows,
   parseCsvText,
   type PlanilhaExportEntry,
@@ -112,7 +113,7 @@ export async function buildPlanilhaXlsx(h: PlanilhaExportHeader, entries: Planil
   }).toBlob()
 }
 
-/** Lê .xlsx (primeira aba) ou .csv e devolve as linhas brutas. */
+/** Lê .xlsx (a 1ª aba com o cabeçalho do caixa) ou .csv e devolve as linhas brutas. */
 export async function readSpreadsheet(file: File): Promise<unknown[][]> {
   const name = file.name.toLowerCase()
   if (name.endsWith('.csv') || name.endsWith('.txt') || file.type === 'text/csv') {
@@ -123,6 +124,10 @@ export async function readSpreadsheet(file: File): Promise<unknown[][]> {
     return parseCsvText(text)
   }
   if (name.endsWith('.xls')) throw new Error('Formato .xls (Excel 97) não suportado. Salve como .xlsx ou .csv.')
-  const { readSheet } = await import('read-excel-file/universal-single-thread')
-  return (await readSheet(file)) as unknown[][]
+  const { default: readXlsxFile } = await import('read-excel-file/universal-single-thread')
+  const sheets = await readXlsxFile(file)
+  if (!sheets.length) return []
+  // pasta com várias abas (ex.: "Resumo", "Caixa"): usa a primeira que tiver o cabeçalho do caixa
+  const withHeader = sheets.find((s) => findHeaderRow(s.data as unknown[][]))
+  return (withHeader ?? sheets[0]).data as unknown[][]
 }
