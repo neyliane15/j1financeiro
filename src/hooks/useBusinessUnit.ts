@@ -46,7 +46,8 @@ export function storeBusinessUnit(companyId: string | null, unitId: string | nul
 export function useBusinessUnitsQuery() {
   const { activeCompanyId } = useAuth()
   return useQuery({
-    queryKey: ['business_units', 'all', { companyId: activeCompanyId }],
+    // mesma chave de Cadastros (src/components/cadastros/queries.ts → cadastrosKeys.units)
+    queryKey: ['cadastros', 'business_units', activeCompanyId],
     enabled: !!activeCompanyId,
     staleTime: 60_000,
     queryFn: async () => {

@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { useId, useMemo } from 'react'
 import { Field, controlClass } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { cn } from '@/components/ui/cn'
-import { supabase } from '@/lib/supabase'
-import { useAuth } from '@/contexts/AuthContext'
+import { PartyCombobox as CadPartyCombobox } from '@/components/cadastros/PartyCombobox'
+import {
+  useBankAccounts as useCadBankAccounts,
+  useCostCenters as useCadCostCenters,
+  useParties as useCadParties,
+} from '@/components/cadastros/queries'
 import { useBusinessUnit, useBusinessUnitsQuery } from '@/hooks/useBusinessUnit'
 import type { BankAccount, CostCenter, Party, PartyType } from '@/lib/types'
 
@@ -14,43 +16,29 @@ import type { BankAccount, CostCenter, Party, PartyType } from '@/lib/types'
  * de formulário correspondentes. Antes da migration 0005 as tabelas não existem:
  * as consultas devolvem [] e os campos ficam vazios (sem quebrar a tela).
  */
-function useCompanyLookup<T>(table: string, order = 'name') {
-  const { activeCompanyId } = useAuth()
-  return useQuery({
-    queryKey: [table, 'lookup', { companyId: activeCompanyId }],
-    enabled: !!activeCompanyId,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from(table).select('*').eq('company_id', activeCompanyId!).order(order)
-      if (error) return [] as T[]
-      return (data ?? []) as T[]
-    },
-  })
+// Reaproveita os hooks de Cadastros (mesmas chaves ['cadastros', ...]: telas de cadastro invalidam aqui também)
+function withIndex<T extends { id: string }>(q: { data?: T[] } & object) {
+  const all = q.data ?? []
+  return { ...q, all, byId: new Map(all.map((c) => [c.id, c])) }
 }
 
 export function useCostCenters() {
-  const q = useCompanyLookup<CostCenter>('cost_centers')
-  const all = useMemo(() => q.data ?? [], [q.data])
-  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all])
-  return { ...q, all, byId }
+  const q = useCadCostCenters()
+  return useMemo(() => withIndex<CostCenter>(q), [q])
 }
 
 export function useParties() {
-  const q = useCompanyLookup<Party>('parties')
-  const all = useMemo(() => q.data ?? [], [q.data])
-  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all])
-  return { ...q, all, byId }
+  const q = useCadParties()
+  return useMemo(() => withIndex<Party>(q), [q])
 }
 
 export function useBankAccounts() {
-  const q = useCompanyLookup<BankAccount>('bank_accounts')
-  const all = useMemo(() => q.data ?? [], [q.data])
-  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all])
-  return { ...q, all, byId }
+  const q = useCadBankAccounts()
+  return useMemo(() => withIndex<BankAccount>(q), [q])
 }
 
 /** Chaves a invalidar quando cadastros auxiliares mudam. */
-export const LOOKUP_KEYS = [['cost_centers'], ['parties'], ['bank_accounts'], ['business_units']]
+export const LOOKUP_KEYS = [['cadastros']]
 
 // ---------------------------------------------------------------------------
 // Campos
@@ -178,17 +166,8 @@ export function BankAccountSelect({
   )
 }
 
-export const PARTY_TYPE_LABEL: Record<PartyType, string> = {
-  fornecedor: 'Fornecedor',
-  prestador: 'Prestador',
-  colaborador: 'Colaborador',
-}
 
-/**
- * Combobox de cadastro (fornecedor/prestador/colaborador) + texto livre.
- * Ao escolher um cadastro preenche o texto e o party_id; ao digitar livremente, party_id = null
- * (se o texto digitado for exatamente o nome de um cadastro, ele é vinculado ao sair do campo).
- */
+/** Combobox de cadastro + texto livre (adaptador do componente de Cadastros). */
 export function PartyCombobox({
   label,
   text,
@@ -206,125 +185,15 @@ export function PartyCombobox({
   placeholder?: string
   className?: string
 }) {
-  const { all } = useParties()
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const id = useId()
-  const listId = `${id}-list`
-  const wrapRef = useRef<HTMLDivElement>(null)
-
-  const options = useMemo(() => {
-    const q = text.trim().toLowerCase()
-    return all
-      .filter((p) => p.active && types.includes(p.type))
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || (p.document ?? '').includes(q))
-      .slice(0, 8)
-  }, [all, text, types])
-
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [open])
-
-  const linked = partyId ? all.find((p) => p.id === partyId) : undefined
-
-  function choose(p: Party) {
-    onChange({ text: p.name, partyId: p.id })
-    setOpen(false)
-  }
-
   return (
-    <Field
+    <CadPartyCombobox
       label={label}
-      htmlFor={id}
-      className={className}
-      hint={
-        linked ? (
-          <span className="inline-flex items-center gap-1 text-brand">
-            <Check size={12} /> Cadastro vinculado ({PARTY_TYPE_LABEL[linked.type]})
-          </span>
-        ) : all.length > 0 ? (
-          'Escolha um cadastro ou digite um nome livre.'
-        ) : undefined
-      }
-    >
-      <div ref={wrapRef} className="relative">
-        <input
-          id={id}
-          role="combobox"
-          aria-expanded={open && options.length > 0}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          autoComplete="off"
-          value={text}
-          placeholder={placeholder}
-          className={cn(controlClass(), 'h-11')}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            onChange({ text: e.target.value, partyId: null })
-            setOpen(true)
-            setActive(0)
-          }}
-          onBlur={() => {
-            if (!partyId) {
-              const exact = all.find(
-                (p) => p.active && types.includes(p.type) && p.name.toLowerCase() === text.trim().toLowerCase(),
-              )
-              if (exact && text.trim()) onChange({ text: exact.name, partyId: exact.id })
-            }
-          }}
-          onKeyDown={(e) => {
-            if (!open || options.length === 0) return
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setActive((a) => Math.min(a + 1, options.length - 1))
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setActive((a) => Math.max(a - 1, 0))
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              choose(options[active] ?? options[0])
-            } else if (e.key === 'Escape') {
-              e.stopPropagation()
-              setOpen(false)
-            }
-          }}
-        />
-        {open && options.length > 0 && (
-          <ul
-            id={listId}
-            role="listbox"
-            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-[14px] border border-edge bg-canvas p-1 shadow-pop"
-          >
-            {options.map((p, i) => (
-              <li
-                key={p.id}
-                role="option"
-                aria-selected={p.id === partyId}
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  choose(p)
-                }}
-                onMouseEnter={() => setActive(i)}
-                className={cn(
-                  'flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm',
-                  i === active ? 'bg-hover text-white' : 'text-fg',
-                )}
-              >
-                <span className="truncate">{p.name}</span>
-                <span className="shrink-0 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-muted">
-                  {PARTY_TYPE_LABEL[p.type]}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Field>
+      value={{ partyId, name: text }}
+      onChange={(v) => onChange({ text: v.name, partyId: v.partyId })}
+      types={types}
+      placeholder={placeholder}
+      containerClassName={className}
+    />
   )
 }
 

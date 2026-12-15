@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import {
   ADMIN_EMAIL,
@@ -11,6 +11,26 @@ export { expect }
 export * from './stack/config.mjs'
 
 /**
+ * Marca o "Resumo do dia" de hoje como já visto (qualquer usuário/empresa) antes de navegar:
+ * o app lê `localStorage['prumo.dailySummary.<userId>.<companyId>']` e só abre o modal se o valor
+ * não for a data de hoje. Aplicado automaticamente pelo fixture `test`; contextos criados à mão
+ * (`browser.newContext()`) devem chamar este helper.
+ */
+export async function markDailySummarySeen(target: Page | BrowserContext) {
+  await target.addInitScript(() => {
+    const orig = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key: string) {
+      if (typeof key === 'string' && key.startsWith('prumo.dailySummary.')) {
+        const d = new Date()
+        const p = (n: number) => String(n).padStart(2, '0')
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+      }
+      return orig.call(this, key)
+    }
+  })
+}
+
+/**
  * `test` com verificação automática de erros no console do navegador:
  * qualquer console.error / pageerror não previsto falha o teste.
  * Use `consoleGuard.allow(/regex/)` para erros esperados (ex.: 400 do login inválido).
@@ -18,8 +38,9 @@ export * from './stack/config.mjs'
 export const test = base.extend<{
   consoleGuard: { allow: (re: RegExp) => void }
   /**
-   * Fecha automaticamente o modal "Resumo do dia" (abre 1x/dia no Dashboard quando há contas
-   * hoje/atrasadas) se ele bloquear uma ação. Desligue com `test.use({ autoDismissDailySummary: false })`.
+   * Marca no localStorage que o "Resumo do dia" de hoje já foi visto (o modal abre 1x/dia por
+   * usuário+empresa no Dashboard e bloquearia cliques). Para testar o modal:
+   * `test.use({ autoDismissDailySummary: false })`.
    */
   autoDismissDailySummary: boolean
 }>({
@@ -33,10 +54,7 @@ export const test = base.extend<{
       })
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
       if (autoDismissDailySummary) {
-        const summary = page.getByRole('dialog', { name: 'Resumo do dia' })
-        await page.addLocatorHandler(summary, async () => {
-          await summary.getByRole('button', { name: 'Entendi' }).click()
-        })
+        await markDailySummarySeen(page)
       }
       await use({ allow: (re) => allowed.push(re) })
       const unexpected = errors.filter((e) => !allowed.some((r) => r.test(e)))

@@ -15,6 +15,7 @@ import {
   signedClient,
   categoryId,
   expectNoHorizontalOverflow,
+  markDailySummarySeen,
   ADMIN_EMAIL,
   ADMIN_PASSWORD,
   DEMO_EMAIL,
@@ -245,7 +246,7 @@ test('seletor de empresa no menu mobile', async ({ page }) => {
   await drawer.getByRole('button', { name: /Empresa visualizada/ }).click()
   await drawer.getByRole('option', { name: new RegExp(`^${DEMO_NAME}`) }).click()
   await expect(drawer.getByTestId('active-company-name')).toHaveText(DEMO_NAME)
-  await drawer.getByRole('link', { name: 'Clientes' }).click()
+  await drawer.locator('a[href="/cliente"]').click()
   await settle(page, 'Clientes')
   await expect(page.getByText('Residencial Jardins').first()).toBeVisible()
   await expectNoHorizontalOverflow(page)
@@ -253,6 +254,7 @@ test('seletor de empresa no menu mobile', async ({ page }) => {
 
 test('screenshot do seletor de empresa (docs)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
+  await markDailySummarySeen(ctx)
   const page = await ctx.newPage()
   await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD, /\/admin\/empresas$/)
   await page.evaluate((id) => localStorage.setItem('prumo.adminCompanyId', id), DEMO_COMPANY_ID)
