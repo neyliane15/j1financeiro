@@ -60,6 +60,8 @@ export const FINANCE_KEYS: QueryKey[] = [
   // custos J1 na obra (contas a pagar / avulsos com centro de custo de obra)
   ['obra_costs_view'],
   ['clients_view'],
+  // parcelas da Caixa da Obra recebidas no Contas a Receber entram no caixa
+  ['client_cash_view'],
 ]
 
 export const PAYMENT_METHODS = [

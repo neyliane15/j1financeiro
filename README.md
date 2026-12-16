@@ -53,7 +53,7 @@ vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` �
 > [Atualizando para a Versão 2](#atualizando-para-a-versão-2).
 
 **Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
-cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 8 migrations juntas,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 9 migrations juntas,
 já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 
 **Opção A2 — pelo painel, arquivo por arquivo:**
@@ -61,7 +61,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
    **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
    "Success. No rows returned".
-3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006`, `0007` e `0008`, nessa ordem.
+3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006`, `0007`, `0008` e `0009`, nessa ordem.
 4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
    respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
    esperado — cada arquivo só roda uma vez).
@@ -70,7 +70,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 ```bash
 npx supabase login
 npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
-npx supabase db push                              # aplica 0001..0008 em ordem
+npx supabase db push                              # aplica 0001..0009 em ordem
 ```
 
 Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
@@ -179,6 +179,19 @@ Em **Authentication**:
 | "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
 | Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
 | Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Atualização "Caixa da Obra: entradas em parcelas" (dez/2026)
+
+- O **Novo lançamento** da Caixa da Obra passa a ser só de **entrada**. As saídas vêm dos itens **comprados** do Orçamento.
+- Saídas manuais lançadas antes desta mudança continuam no caixa e podem ser editadas.
+- **Entrada com 1 parcela:** entra direto no caixa, como antes.
+- **Entrada com 2 ou mais parcelas:** vira contas no **Contas a Receber**, vinculadas à obra.
+  - Cada parcela entra no caixa da obra quando é **recebida**. Se o recebimento for estornado ou a conta excluída, ela sai do caixa.
+  - A Caixa da Obra mostra o quadro **Parcelas a receber**.
+  - A entrada gerada aparece com a etiqueta **Contas a Receber**. Ela só muda pelo Contas a Receber.
+
+Quem já tem a atualização "Parcelas no Contas a Receber" roda **uma vez**
+[`supabase/atualizar_caixa_obra_parcelas.sql`](supabase/atualizar_caixa_obra_parcelas.sql) no SQL Editor (cole tudo → Run).
 
 ## Atualização "Parcelas no Contas a Receber" (dez/2026)
 

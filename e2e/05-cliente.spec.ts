@@ -14,9 +14,23 @@ async function login(page: Page) {
 }
 
 async function addCash(page: Page, type: 'Entrada' | 'Saída', date: string, value: string, category: string, description: string) {
+  if (type === 'Saída') {
+    // novas saídas só pelo Orçamento; saída manual antiga (de antes da mudança) via API
+    const { client } = await signedClient(co.email, co.password)
+    const clientId = page.url().match(/\/cliente\/([0-9a-f-]{36})/)![1]
+    const { data: c } = await client.from('clients').select('company_id').eq('id', clientId).single()
+    const r = await client.from('client_cash_entries').insert({
+      company_id: c!.company_id, client_id: clientId, entry_date: date, type: 'saida',
+      amount: Number(value) / 100, category, description,
+    })
+    expect(r.error).toBeNull()
+    await page.reload()
+    return
+  }
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
   const d = dialog(page, 'Novo lançamento')
-  await d.getByRole('radio', { name: type }).click()
+  // só entradas: as saídas vêm do Orçamento comprado
+  await expect(d.getByRole('radio', { name: 'Saída' })).toHaveCount(0)
   await d.getByLabel(/^Data/).fill(date)
   await d.getByLabel(/^Valor/).fill(value)
   await d.getByLabel(/^Categoria/).fill(category)

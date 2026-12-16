@@ -132,6 +132,8 @@ export interface AccountReceivable {
   installment_group?: UUID | null
   installment_number?: number | null
   installment_count?: number | null
+  /** parcela da Caixa da Obra: categoria da entrada criada no caixa ao receber (0009) */
+  client_cash_category?: string | null
   created_by: UUID | null
   created_at: Timestamp
 }
@@ -575,6 +577,8 @@ export interface ClientCashView {
   /** 0006: nome da conta e do banco (client_cash_view) */
   bank_account_name?: string | null
   bank_name?: string | null
+  /** entrada gerada por uma parcela recebida no Contas a Receber (0009) */
+  receivable_id?: string | null
 }
 
 export interface BudgetItem {

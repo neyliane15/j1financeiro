@@ -37,6 +37,7 @@ import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { downloadCsv } from '@/components/cliente/csv'
 import { buildPlanilhaCsv, buildPlanilhaXlsx, downloadBlob } from '@/components/cliente/excel'
 import { CustosJ1Panel } from '@/components/cliente/CustosJ1Panel'
+import { ParcelasAReceber } from '@/components/cliente/ParcelasAReceber'
 import { ImportPlanilhaModal } from '@/components/cliente/ImportPlanilhaModal'
 import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
 import { useClientCash, useInvalidateCliente, useObraCosts } from '@/components/cliente/queries'
@@ -59,6 +60,7 @@ type TypeFilter = 'todos' | CashType
 type Tab = 'lancamentos' | 'custos'
 
 const BUDGET_LOCK_MSG = 'Gerado pelo orçamento — edite no Orçamento'
+const RECEIVABLE_LOCK_MSG = 'Parcela recebida no Contas a Receber — altere por lá'
 
 const compactBRL = (v: number) =>
   new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
@@ -425,7 +427,9 @@ export default function CaixaCliente() {
           <CustosJ1Panel client={client} saidasCaixinha={client.total_saidas} />
         </div>
       ) : (
-      /* Lançamentos */
+      <>
+      <ParcelasAReceber clientId={client.id} />
+      {/* Lançamentos */}
       <Card className="mt-4">
         <CardHeader
           title="Lançamentos"
@@ -487,7 +491,7 @@ export default function CaixaCliente() {
             description={
               readOnly
                 ? 'Esta obra não tem lançamentos.'
-                : 'Registre o aporte do cliente ou a primeira despesa da obra, ou importe a planilha de caixa. Itens comprados do orçamento aparecem aqui automaticamente.'
+                : 'Registre a entrada do cliente (à vista ou em parcelas) ou importe a planilha de caixa. As saídas vêm dos itens comprados do Orçamento.'
             }
             action={
               readOnly ? undefined : (
@@ -525,7 +529,9 @@ export default function CaixaCliente() {
                 <TEmpty colSpan={10}>Nenhum lançamento corresponde aos filtros.</TEmpty>
               ) : (
                 tableRows.map((r) => {
-                  const locked = !!r.budget_item_id
+                  const fromReceivable = !!r.receivable_id
+                  const locked = !!r.budget_item_id || fromReceivable
+                  const lockMsg = fromReceivable ? RECEIVABLE_LOCK_MSG : BUDGET_LOCK_MSG
                   return (
                     <TR key={r.id}>
                       <TD className="whitespace-nowrap tabular-nums">{formatDate(r.entry_date)}</TD>
@@ -550,7 +556,14 @@ export default function CaixaCliente() {
                       <TD className="min-w-[180px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={cn(!r.description && 'text-muted')}>{r.description || '—'}</span>
-                          {locked && (
+                          {fromReceivable && (
+                            <Link to="/empresa/contas-receber" title="Ver no Contas a Receber">
+                              <Badge variant="recebido" icon={<ClipboardList size={11} />}>
+                                Contas a Receber
+                              </Badge>
+                            </Link>
+                          )}
+                          {!!r.budget_item_id && (
                             <Link to={`/cliente/${client.id}/orcamento`} title="Ver no Orçamento">
                               <Badge variant="comprado" icon={<ClipboardList size={11} />}>
                                 Orçamento
@@ -580,21 +593,21 @@ export default function CaixaCliente() {
                             </span>
                           ) : locked ? (
                             <>
-                              <span title={BUDGET_LOCK_MSG} className="inline-flex">
+                              <span title={lockMsg} className="inline-flex">
                                 <IconButton
                                   size="sm"
-                                  label={`Editar lançamento (bloqueado: ${BUDGET_LOCK_MSG})`}
-                                  title={BUDGET_LOCK_MSG}
+                                  label={`Editar lançamento (bloqueado: ${lockMsg})`}
+                                  title={lockMsg}
                                   icon={<Pencil size={14} />}
                                   disabled
                                   className="pointer-events-none"
                                 />
                               </span>
-                              <span title={BUDGET_LOCK_MSG} className="inline-flex">
+                              <span title={lockMsg} className="inline-flex">
                                 <IconButton
                                   size="sm"
-                                  label={`Excluir lançamento (bloqueado: ${BUDGET_LOCK_MSG})`}
-                                  title={BUDGET_LOCK_MSG}
+                                  label={`Excluir lançamento (bloqueado: ${lockMsg})`}
+                                  title={lockMsg}
                                   icon={<Lock size={14} />}
                                   disabled
                                   className="pointer-events-none"
@@ -650,6 +663,7 @@ export default function CaixaCliente() {
           </Table>
         )}
       </Card>
+      </>
       )}
 
       <CashEntryModal

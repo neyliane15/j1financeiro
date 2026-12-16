@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent, useLayoutEffect } from 'react'
+import { useId, useMemo, useState, type FormEvent, useLayoutEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/Button'
 import { CurrencyInput } from '@/components/ui/CurrencyInput'
 import { Input } from '@/components/ui/Input'
@@ -8,13 +9,13 @@ import { Textarea } from '@/components/ui/Textarea'
 import { PartyCombobox, type PartyValue } from '@/components/cadastros/PartyCombobox'
 import { useToast } from '@/components/ui/Toast'
 import { unwrap } from '@/hooks/useSupabaseQuery'
-import { todayISO } from '@/lib/format'
+import { formatBRL, formatDate, todayISO } from '@/lib/format'
+import { installmentPlan } from '@/lib/installments'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { CashType, ClientCashView, ClientView } from '@/lib/types'
 import { BankAccountSelect, useBankAccounts } from '@/components/empresa/lookups'
 import { isBankDebit, needsBank } from '@/lib/payment'
 import { useInvalidateCliente } from './queries'
-import { SegmentedControl } from './SegmentedControl'
 import { DEFAULT_CASH_CATEGORIES_V2, DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
 
 /** Categorias padrão (planilha RESUMO DE CAIXA DE OBRA). */
@@ -73,18 +74,32 @@ const blankForm = (): FormState => ({
 
 export function CashEntryModal({ open, onClose, client, entry, categories, subcategories = [], suppliers = [] }: CashEntryModalProps) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const invalidate = useInvalidateCliente()
   const listId = useId()
   const subListId = useId()
   const [form, setForm] = useState<FormState>(blankForm)
-  const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
+  const [errors, setErrors] = useState<Partial<Record<keyof FormState | 'installments', string>>>({})
   const [saving, setSaving] = useState(false)
+  const [installments, setInstallments] = useState('1')
   const editing = !!entry
+  // novos lançamentos são só ENTRADAS (saídas vêm do Orçamento comprado);
+  // entrada em várias parcelas vai para o Contas a Receber
+  const nInst = editing ? 1 : Math.trunc(Number(installments))
+  const parcelado = !editing && nInst > 1
+  const plan = useMemo(
+    () =>
+      parcelado && form.amount && form.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(form.entry_date)
+        ? installmentPlan(form.amount, nInst, form.entry_date)
+        : [],
+    [parcelado, nInst, form.amount, form.entry_date],
+  )
 
   // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
   useLayoutEffect(() => {
     if (!open) return
     setErrors({})
+    setInstallments('1')
     setForm(
       entry
         ? {
@@ -124,15 +139,57 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
     if (!form.category.trim()) e.category = 'Informe a categoria.'
     if (!form.amount || form.amount <= 0) e.amount = 'Informe um valor maior que zero.'
     if (bankRequired && !form.bank_account_id) e.bank_account_id = 'Selecione a conta bancária.'
+    if (!editing && !(Number.isInteger(Number(installments)) && nInst >= 1 && nInst <= 120))
+      e.installments = 'Informe de 1 a 120 parcelas.'
     setErrors(e)
     if (Object.keys(e).length) return
+
+    if (plan.length > 1) {
+      setSaving(true)
+      try {
+        const group = crypto.randomUUID()
+        const base = form.description.trim() || `Caixa da obra – ${client.obra_name || client.name}`
+        unwrap(
+          await supabase.from('accounts_receivable').insert(
+            plan.map((p, i) => ({
+              company_id: client.company_id,
+              client_id: client.id,
+              business_unit_id: client.business_unit_id ?? null,
+              customer: form.party.name.trim() || client.name,
+              description: `${base} (${i + 1}/${plan.length})`,
+              amount: p.amount,
+              competence_date: form.entry_date,
+              due_date: p.due_date,
+              payment_method: form.payment_method || null,
+              ...(bankShown ? { bank_account_id: form.bank_account_id || null } : {}),
+              subcategory: form.subcategory.trim() || null,
+              notes: form.notes.trim() || null,
+              client_cash_category: form.category.trim(),
+              installment_group: group,
+              installment_number: i + 1,
+              installment_count: plan.length,
+            })),
+          ),
+        )
+        await invalidate()
+        await queryClient.invalidateQueries({ queryKey: ['accounts_receivable_view'] })
+        toast.success(`${plan.length} parcelas lançadas no Contas a Receber.`)
+        onClose()
+      } catch (err) {
+        toast.error(getErrorMessage(err))
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
 
     setSaving(true)
     const payload = {
       entry_date: form.entry_date,
       category: form.category.trim(),
       description: form.description.trim() || null,
-      type: form.type,
+      // novo lançamento é sempre entrada; saídas antigas mantêm o tipo ao editar
+      type: editing ? form.type : ('entrada' as CashType),
       amount: Math.round(form.amount! * 100) / 100,
       subcategory: form.subcategory.trim() || null,
       supplier: form.party.name.trim() || null,
@@ -177,30 +234,44 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
             Cancelar
           </Button>
           <Button type="submit" form="cash-entry-form" loading={saving}>
-            {editing ? 'Salvar alterações' : 'Registrar'}
+            {editing ? 'Salvar alterações' : parcelado ? 'Lançar parcelas' : 'Registrar'}
           </Button>
         </>
       }
     >
       <form id="cash-entry-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <span className="text-xs font-medium text-muted">
-            Tipo<span className="ml-0.5 text-brand">*</span>
-          </span>
-          <SegmentedControl<CashType>
-            label="Tipo do lançamento"
-            size="md"
-            className="w-full"
-            value={form.type}
-            onChange={(v) => set('type', v)}
-            options={[
-              { value: 'entrada', label: 'Entrada', activeClassName: 'bg-positive text-ink' },
-              { value: 'saida', label: 'Saída', activeClassName: 'bg-negative text-white' },
-            ]}
+        <p className="rounded-sub bg-subtle px-4 py-2.5 text-xs text-muted sm:col-span-2">
+          {editing && form.type === 'saida' ? (
+            <>
+              <strong className="text-negative">Saída</strong> lançada antes da mudança. Novas saídas entram pelo{' '}
+              <strong className="text-fg">Orçamento</strong> (itens comprados).
+            </>
+          ) : (
+            <>
+              <strong className="text-positive">Entrada</strong> no caixa da obra. As saídas entram pelo{' '}
+              <strong className="text-fg">Orçamento</strong> (itens comprados).
+            </>
+          )}
+        </p>
+        {!editing && (
+          <Input
+            type="number"
+            label="Parcelas"
+            min={1}
+            max={120}
+            step={1}
+            value={installments}
+            error={errors.installments}
+            containerClassName="sm:col-span-2"
+            hint="Com 2 ou mais, as parcelas vão para o Contas a Receber e cada uma entra no caixa quando for recebida."
+            onChange={(e) => {
+              setInstallments(e.target.value)
+              setErrors((x) => ({ ...x, installments: undefined }))
+            }}
           />
-        </div>
+        )}
         <Input
-          label="Data"
+          label={parcelado ? '1º vencimento' : 'Data'}
           type="date"
           required
           value={form.entry_date}
@@ -208,14 +279,14 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
           error={errors.entry_date}
         />
         <CurrencyInput
-          label="Valor"
+          label={parcelado ? 'Valor total' : 'Valor'}
           required
           value={form.amount}
           onValueChange={(v) => set('amount', v === null ? null : Math.abs(v))}
           error={errors.amount}
         />
         <PartyCombobox
-          label="Favorecido (fornecedor)"
+          label={form.type === 'saida' ? 'Favorecido (fornecedor)' : 'Favorecido'}
           containerClassName="sm:col-span-2"
           value={form.party}
           onChange={(v) => set('party', v)}
@@ -284,6 +355,23 @@ export function CashEntryModal({ open, onClose, client, entry, categories, subca
             hint="Cadastre novas contas em Cadastros → Bancos."
             onChange={(id) => set('bank_account_id', id)}
           />
+        )}
+        {plan.length > 1 && (
+          <div className="rounded-sub bg-subtle px-4 py-3 sm:col-span-2" role="group" aria-label="Parcelas">
+            <p className="mb-2 text-sm text-muted">
+              {plan.length}× no Contas a Receber · total {formatBRL(form.amount ?? 0)}
+            </p>
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] tabular-nums sm:grid-cols-2" data-testid="plano-parcelas">
+              {plan.map((p, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span className="text-muted">
+                    {i + 1}/{plan.length} · {formatDate(p.due_date)}
+                  </span>
+                  <span>{formatBRL(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <Textarea
           label="Observação"
