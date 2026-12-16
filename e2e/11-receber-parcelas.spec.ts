@@ -28,20 +28,18 @@ test('Contas a Receber: Projeto/Vistoria, sem centro de custo e cliente sem forn
   await page.getByRole('button', { name: 'Nova conta a receber' }).first().click()
   const d = dialog(page, 'Nova conta a receber')
   await expect(d.getByLabel('Centro de custo')).toHaveCount(0)
-  // sem categoria escolhida: a subcategoria já lista Projeto/Vistoria e escolher uma define a categoria
-  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
-  await expect(d.getByLabel('Subcategoria').locator('option', { hasText: 'FERRO' })).toHaveCount(0)
-  await d.getByLabel('Subcategoria').selectOption({ label: 'Vistoria' })
-  await expect(d.getByLabel('Categoria', { exact: true }).locator('option:checked')).toHaveText('Serviços')
-  await expect(d.getByLabel('Subcategoria').locator('option:checked')).toHaveText('Vistoria')
-  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Sem categoria' })
-  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
-  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
-  // todas as subcategorias aparecem em qualquer categoria
-  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Vendas' })
-  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
-  await d.getByLabel('Subcategoria').selectOption({ label: 'Projeto' })
-  await expect(d.getByLabel('Categoria', { exact: true }).locator('option:checked')).toHaveText('Serviços')
+  // a lista de subcategorias de sempre + PROJETO e VISTORIA, em qualquer categoria
+  const sub = d.getByLabel('Subcategoria')
+  const options = async () => {
+    const listId = await sub.getAttribute('list')
+    return d.locator(`datalist[id="${listId}"] option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
+  }
+  for (const cat of ['Sem categoria', 'Vendas', 'Serviços', 'Rendimentos']) {
+    await d.getByLabel('Categoria', { exact: true }).selectOption({ label: cat })
+    await expect(sub).toHaveAttribute('list', /.+/)
+    const got = await options()
+    for (const n of ['CAIXA', 'LEGALIZAÇÃO', 'FERRO', 'ACABAMENTO', 'SUPERVISÃO DE OBRA', 'PROJETO', 'VISTORIA']) expect(got, cat).toContain(n)
+  }
 
   const cliente = d.getByRole('combobox', { name: 'Cliente', exact: true })
   await cliente.fill('L')
@@ -62,7 +60,7 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await d.getByRole('combobox', { name: 'Cliente', exact: true }).fill('Luana Martins')
   await d.getByRole('combobox', { name: 'Cliente', exact: true }).press('Escape')
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
-  await d.getByLabel('Subcategoria').selectOption({ label: 'Projeto' })
+  await d.getByLabel('Subcategoria').fill('PROJETO')
   await d.getByLabel(/^Valor/).fill('9.000,00')
   await d.getByLabel('Parcelas').fill('3')
   await d.getByLabel(/^1º vencimento/).fill('2025-01-31')
@@ -92,7 +90,7 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
     due_date: ['2025-01-31', '2025-02-28', '2025-03-31'][n - 1],
     installment_number: n,
     installment_count: 3,
-    subcategory: 'Projeto',
+    subcategory: 'PROJETO',
   })))
 
   // recebe a 1ª parcela

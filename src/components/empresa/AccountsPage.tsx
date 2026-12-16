@@ -52,6 +52,7 @@ import { addDaysISO, atrasoLabel, dueInfo } from './due'
 import {
   ACCOUNTS_CONFIG,
   DEFAULT_SUBCATEGORIES,
+  RECEIVABLE_SUBCATEGORIES,
   SUBCATEGORY_ON_ACCOUNTS,
   normalizeAccount,
   type AccountRow,
@@ -570,8 +571,8 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           subcategorySuggestions={[
             ...new Set([
               ...rows.map((r) => r.subcategory ?? '').filter(Boolean),
-              // subcategorias de obra (CAIXA, FERRO...) só fazem sentido em despesas
-              ...(kind === 'pagar' ? DEFAULT_SUBCATEGORIES : []),
+              ...DEFAULT_SUBCATEGORIES,
+              ...(kind === 'receber' ? RECEIVABLE_SUBCATEGORIES : []),
             ]),
           ]}
           onClose={() => setEditing(null)}
@@ -938,11 +939,19 @@ export function AccountFormModal({
         />
         <CategoryPicker
           categories={categories}
+          flat={kind === 'receber'}
           value={form.category_id}
           onChange={(id) => set('category_id', id)}
           freeSubcategory={
             hasSubcategory
-              ? { value: form.subcategory, onChange: (v) => set('subcategory', v), suggestions: subcategorySuggestions }
+              ? {
+                  value: form.subcategory,
+                  onChange: (v) => set('subcategory', v),
+                  suggestions:
+                    kind === 'receber'
+                      ? [...new Set([...subcategorySuggestions, ...RECEIVABLE_SUBCATEGORIES])]
+                      : subcategorySuggestions,
+                }
               : undefined
           }
         />

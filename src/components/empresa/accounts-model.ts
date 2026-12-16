@@ -176,6 +176,9 @@ export const DEFAULT_SUBCATEGORIES = [
   'SUPERVISÃO DE OBRA',
 ]
 
+/** Subcategorias a mais no Contas a Receber (somadas às de cima). */
+export const RECEIVABLE_SUBCATEGORIES = ['PROJETO', 'VISTORIA']
+
 
 /**
  * accounts_payable/accounts_receivable/cash_transactions têm a coluna `subcategory` (0005_v2.sql):

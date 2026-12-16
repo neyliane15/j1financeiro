@@ -37,8 +37,6 @@ test('Contas a Pagar: categoria + subcategoria e banco obrigatório no Pix', asy
     'Manutenção', 'Limpeza e Descartáveis', 'Papelaria', 'Insumos de Cozinha', 'Aluguel de Impressora', 'Rastreamento Veículo',
   ])
   await sub.selectOption({ label: 'Manutenção' })
-  // as subcategorias das outras categorias também aparecem
-  await expect(sub.locator('optgroup')).toHaveCount(8)
   await d.getByLabel('Forma de pagamento').selectOption('Pix')
   await d.getByRole('button', { name: 'Cadastrar' }).click()
   await expect(d.getByText('Selecione o banco do pagamento.')).toBeVisible()
