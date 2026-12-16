@@ -37,6 +37,11 @@ test('Contas a Receber: Projeto/Vistoria, sem centro de custo e cliente sem forn
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Sem categoria' })
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
   await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
+  // todas as subcategorias aparecem em qualquer categoria
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Vendas' })
+  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
+  await d.getByLabel('Subcategoria').selectOption({ label: 'Projeto' })
+  await expect(d.getByLabel('Categoria', { exact: true }).locator('option:checked')).toHaveText('Serviços')
 
   const cliente = d.getByRole('combobox', { name: 'Cliente', exact: true })
   await cliente.fill('L')

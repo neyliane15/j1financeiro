@@ -62,7 +62,7 @@ test('conta com fornecedor do cadastro + unidade + centro de obra + banco: entra
   await expect(d.getByText('Cadastro', { exact: true })).toBeVisible()
   await d.getByRole('combobox', { name: /^Unidade/ }).selectOption({ label: 'J1 Arquitetura' })
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Mão de obra' })
-  await d.getByLabel('Subcategoria').fill('ACABAMENTO')
+  await d.getByLabel('Subcategoria').selectOption('free:ACABAMENTO')
   await d.getByLabel('Centro de custo').selectOption({ label: 'Obra – CAMBOINHAS' })
   await d.getByLabel('Conta bancária').selectOption({ label: 'Inter PJ · Banco Inter' })
   await d.getByRole('button', { name: 'Cadastrar' }).click()

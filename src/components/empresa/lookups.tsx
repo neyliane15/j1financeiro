@@ -278,6 +278,16 @@ export function CategoryPicker({
   const root = tree.rootOf(value)
   const group = root ? tree.groups.find((g) => g.category.id === root.id) : undefined
   const childId = value && root && value !== root.id ? value : ''
+  // todas as subcategorias aparecem para qualquer categoria; o grupo da categoria escolhida vem primeiro
+  const withChildren = tree.groups.filter((g) => g.children.length > 0)
+  const ordered = group ? [...withChildren.filter((g) => g === group), ...withChildren.filter((g) => g !== group)] : withChildren
+  const planNames = new Set(withChildren.flatMap((g) => g.children.map((c) => c.name.toLowerCase())))
+  // texto livre (ex.: subcategorias de obra) só quando a categoria não tem subcategorias fixas
+  const allowFree = !!freeSubcategory && !(group && group.children.length > 0)
+  const freeOptions = allowFree
+    ? [...new Set([...freeSubcategory!.suggestions, freeSubcategory!.value].filter((n) => n && !planNames.has(n.toLowerCase())))]
+    : []
+  const subValue = childId || (allowFree && freeSubcategory!.value ? `free:${freeSubcategory!.value}` : '')
   return (
     <>
       <Select
@@ -289,41 +299,41 @@ export function CategoryPicker({
         placeholder="Sem categoria"
         options={tree.groups.map((g) => ({ value: g.category.id, label: g.category.name }))}
       />
-      {group && group.children.length > 0 ? (
+      {(ordered.length > 0 || freeSubcategory) && (
         <Select
           label="Subcategoria"
-          value={childId}
-          onChange={(e) => onChange(e.target.value || group.category.id)}
-          placeholder="Selecione a subcategoria"
-          options={group.children.map((c) => ({ value: c.id, label: c.name }))}
-        />
-      ) : !group && tree.groups.some((g) => g.children.length > 0) ? (
-        // sem categoria escolhida: lista todas as subcategorias; escolher uma define a categoria
-        <Select
-          label="Subcategoria"
-          value=""
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          placeholder="Selecione a subcategoria"
+          value={subValue}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('free:')) {
+              freeSubcategory?.onChange(v.slice(5))
+              return
+            }
+            freeSubcategory?.onChange('')
+            onChange(v || root?.id || '')
+          }}
+          placeholder="Sem subcategoria"
         >
-          {tree.groups
-            .filter((g) => g.children.length > 0)
-            .map((g) => (
-              <optgroup key={g.category.id} label={g.category.name}>
-                {g.children.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+          {ordered.map((g) => (
+            <optgroup key={g.category.id} label={g.category.name}>
+              {g.children.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          {freeOptions.length > 0 && (
+            <optgroup label={root ? `Outras de ${root.name}` : 'Outras'}>
+              {freeOptions.map((n) => (
+                <option key={n} value={`free:${n}`}>
+                  {n}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </Select>
-      ) : freeSubcategory ? (
-        <SubcategoryInput
-          value={freeSubcategory.value}
-          onChange={freeSubcategory.onChange}
-          suggestions={freeSubcategory.suggestions}
-        />
-      ) : null}
+      )}
     </>
   )
 }
