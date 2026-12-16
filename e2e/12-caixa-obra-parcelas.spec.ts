@@ -111,7 +111,7 @@ test('Orçamento: subcategorias dos comprados com as etapas de obra, em ordem al
   const got = await d.locator(`datalist[id="${listId}"] option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
   expect(got).toEqual([
     'ACABAMENTO', 'ADM DE OBRA', 'BRUTO', 'CAIXA', 'DIVERSOS', 'ELÉTRICA', 'FERRO', 'FORROS E REBAIXAMENTOS', 'GÁS',
-    'HIDRÁULICA', 'HIDRO SANITÁRIOS', 'IMPERMEABILIZAÇÃO', 'IMPLANTAÇÃO', 'LAMINAÇÃO', 'LEGALIZAÇÃO', 'LOUÇAS E METAIS',
+    'HIDRÁULICA', 'HIDRO SANITÁRIOS', 'IMPERMEABILIZAÇÃO', 'IMPLANTAÇÃO', 'LEGALIZAÇÃO', 'LOUÇAS E METAIS', 'LUMINÁRIAS',
     'MADEIRA', 'MÃO DE OBRA', 'MARMORARIA', 'PINTURA', 'REVESTIMENTO', 'SERVIÇOS DIVERSOS', 'SUPERVISÃO DE OBRA',
     'VIDRAÇARIA E ESQUADRIAS',
   ])
