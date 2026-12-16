@@ -178,6 +178,7 @@ export function PartyCombobox({
   placeholder,
   className,
   freeSuggestions,
+  freeTag,
 }: {
   label: string
   text: string
@@ -188,6 +189,7 @@ export function PartyCombobox({
   className?: string
   /** nomes livres sugeridos (além dos cadastros) */
   freeSuggestions?: string[]
+  freeTag?: string | ((name: string) => string)
 }) {
   return (
     <CadPartyCombobox
@@ -196,6 +198,7 @@ export function PartyCombobox({
       onChange={(v) => onChange({ text: v.name, partyId: v.partyId })}
       types={types}
       freeSuggestions={freeSuggestions}
+      freeTag={freeTag}
       placeholder={placeholder}
       containerClassName={className}
     />

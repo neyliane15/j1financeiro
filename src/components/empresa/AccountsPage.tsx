@@ -922,6 +922,7 @@ export function AccountFormModal({
           placeholder={kind === 'pagar' ? 'Ex.: Loja de materiais' : 'Ex.: Nome do cliente'}
           types={kind === 'receber' ? [] : undefined}
           freeSuggestions={customerSuggestions}
+          freeTag={(n) => (clients.some((c) => c.name === n) ? 'cliente' : 'já usado')}
         />
         <BusinessUnitSelect
           value={form.business_unit_id}

@@ -34,10 +34,12 @@ test('Contas a Receber: Projeto/Vistoria, sem centro de custo e cliente sem forn
   const cliente = d.getByRole('combobox', { name: 'Cliente', exact: true })
   await cliente.fill('L')
   const list = d.getByRole('listbox')
-  await expect(list.getByRole('option', { name: /Luana Martins/ })).toBeVisible()
+  await expect(list.getByRole('option', { name: /Luana Martins/ })).toContainText('cliente')
   await expect(list.getByRole('option', { name: /Loja Fornecedora/ })).toHaveCount(0)
   await expect(list.getByRole('option', { name: /Lucas Prestador/ })).toHaveCount(0)
 })
+
+test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 
 test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com as parcelas', async ({ page }) => {
   await loginAs(page, co.email, co.password, /\/empresa$/)
@@ -46,6 +48,7 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   const d = dialog(page, 'Nova conta a receber')
   await d.getByLabel('Descrição').fill('Projeto residencial')
   await d.getByRole('combobox', { name: 'Cliente', exact: true }).fill('Luana Martins')
+  await d.getByRole('combobox', { name: 'Cliente', exact: true }).press('Escape')
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
   await d.getByLabel('Subcategoria').selectOption({ label: 'Projeto' })
   await d.getByLabel(/^Valor/).fill('9.000,00')
@@ -58,6 +61,7 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
     '2/3 · 28/02/2025R$ 3.000,00',
     '3/3 · 31/03/2025R$ 3.000,00',
   ])
+  await page.screenshot({ path: 'docs/screenshots/22-parcelas-receber.png' })
   await d.getByRole('button', { name: 'Cadastrar' }).click()
   await expect(toast(page, '3 parcelas criadas.')).toBeVisible()
 
@@ -116,6 +120,7 @@ test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato
   await expect(d.getByRole('combobox', { name: /Nome do cliente/ })).toHaveValue('Luana Martins')
   await expect(d.getByLabel('Telefone')).toHaveValue('(21) 99888-7766')
   await expect(d.getByText('Cliente já existe — contato copiado de “Casa Luana”.')).toBeVisible()
+  await page.screenshot({ path: 'docs/screenshots/23-novo-cliente-sugestao.png' })
   await d.getByLabel('Obra', { exact: true }).fill('Reforma Luana')
   await d.getByRole('button', { name: 'Cadastrar cliente' }).click()
   await expect(toast(page, 'Cliente cadastrado.')).toBeVisible()
