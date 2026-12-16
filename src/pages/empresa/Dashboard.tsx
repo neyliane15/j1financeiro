@@ -27,6 +27,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { applyUnitFilter, useBusinessUnit } from '@/hooks/useBusinessUnit'
 import { BusinessUnitSwitcher } from '@/components/empresa/BusinessUnitSwitcher'
 import { AttentionStrip, DailySummaryModal } from '@/components/empresa/alerts'
+import { TopSuppliersCard } from '@/components/ranking/TopSuppliersCard'
 import { DRE_GROUP_LABEL, type DreGroup } from '@/lib/types'
 
 const EXPENSE_GROUPS: DreGroup[] = ['custos', 'despesas_operacionais', 'deducoes', 'impostos', 'despesas_financeiras']
@@ -443,6 +444,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* ---------- Ranking de fornecedores ---------- */}
+      <TopSuppliersCard />
     </div>
   )
 }

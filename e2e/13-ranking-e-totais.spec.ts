@@ -142,3 +142,42 @@ test('estrelas clicáveis na coluna do fornecedor no Contas a Pagar e no Orçame
     page.getByRole('row', { name: /Vergalhão 10mm/ }).getByRole('radiogroup', { name: 'Avaliação de Gama Ferragens' }).getByRole('radio', { name: '5 estrelas' }),
   ).toHaveAttribute('aria-checked', 'true')
 })
+
+test('ranking de fornecedores: top 5 no dashboard e página do melhor para o pior', async ({ page }) => {
+  // empate de estrelas: quem recebeu mais no ano vem antes
+  const { data: beta } = await api.from('parties').select('id').eq('name', 'Beta Cimentos').single()
+  const year = new Date().getFullYear()
+  const pay = await api.from('accounts_payable').insert({
+    description: 'Compra cimento', party_id: beta!.id, supplier: 'Beta Cimentos', amount: 900,
+    competence_date: `${year}-01-10`, due_date: `${year}-01-10`, paid_date: `${year}-01-10`,
+  })
+  expect(pay.error).toBeNull()
+  await api.from('parties').insert({ type: 'fornecedor', name: 'Delta Vidros' })
+
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  const top = page.getByRole('list', { name: 'Melhores fornecedores' })
+  await expect(top.getByRole('listitem')).toHaveCount(3) // sem avaliação não entra no dashboard
+  expect((await top.getByRole('listitem').allInnerTexts()).map((t) => t.split('\n').filter(Boolean)[1])).toEqual([
+    'Gama Ferragens',
+    'Beta Cimentos',
+    'Alfa Materiais',
+  ])
+  await expect(top.getByRole('listitem').nth(1)).toContainText('R$ 900,00')
+  await top.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'docs/screenshots/27-dashboard-melhores-fornecedores.png' })
+  await page.getByRole('link', { name: 'Ver ranking completo' }).click()
+
+  await expect(page).toHaveURL(/\/cadastros\/ranking-fornecedores$/)
+  await expect(page.getByRole('heading', { name: 'Ranking de fornecedores' })).toBeVisible()
+  const t = page.getByRole('table', { name: 'Ranking de fornecedores' })
+  const names = async () => (await t.locator('tbody tr td:nth-child(2) p:first-child').allInnerTexts()).map((s) => s.trim())
+  await expect.poll(names).toEqual(['Gama Ferragens', 'Beta Cimentos', 'Alfa Materiais', 'Delta Vidros'])
+  await expect(t.getByRole('row', { name: /Delta Vidros/ })).toContainText('Sem avaliação')
+  await expect(t.getByRole('row', { name: /Beta Cimentos/ })).toContainText('R$ 900,00')
+
+  // avaliar na própria página reordena
+  await t.getByRole('radiogroup', { name: 'Avaliação de Delta Vidros' }).getByRole('radio', { name: '5 estrelas' }).click()
+  await expect(toast(page, '"Delta Vidros" avaliado com 5 estrelas.')).toBeVisible()
+  await expect.poll(names).toEqual(['Delta Vidros', 'Gama Ferragens', 'Beta Cimentos', 'Alfa Materiais']) // empate em 5: nenhum pago, ordem alfabética
+  await page.screenshot({ path: 'docs/screenshots/26-ranking-fornecedores.png' })
+})

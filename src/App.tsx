@@ -11,6 +11,7 @@ import NotFound from '@/pages/NotFound'
 
 // Code-splitting: cada página é carregada sob demanda (recharts etc. fora do bundle inicial)
 const Dashboard = lazy(() => import('@/pages/empresa/Dashboard'))
+const RankingFornecedores = lazy(() => import('@/pages/cadastros/RankingFornecedores'))
 const ContasPagar = lazy(() => import('@/pages/empresa/ContasPagar'))
 const ContasReceber = lazy(() => import('@/pages/empresa/ContasReceber'))
 const FluxoCaixa = lazy(() => import('@/pages/empresa/FluxoCaixa'))
@@ -79,6 +80,7 @@ export function AppRoutes() {
           <Route path="/cadastros/colaboradores" element={<Colaboradores />} />
           <Route path="/cadastros/prestadores" element={<Prestadores />} />
           <Route path="/cadastros/fornecedores" element={<Fornecedores />} />
+          <Route path="/cadastros/ranking-fornecedores" element={<RankingFornecedores />} />
           <Route path="/cadastros/bancos" element={<Bancos />} />
           <Route path="/cadastros/configuracoes" element={<Configuracoes />} />
         </Route>
