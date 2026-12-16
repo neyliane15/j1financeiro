@@ -1,4 +1,4 @@
--- Prumo — instalação completa do banco (migrations 0001 a 0009 em ordem).
+-- Prumo — instalação completa do banco (migrations 0001 a 0010 em ordem).
 -- Cole TUDO no SQL Editor de um projeto Supabase NOVO e clique em Run. Rode apenas UMA vez.
 -- (Quem já instalou a versão anterior — 0001 a 0004 — deve rodar supabase/atualizar_v2.sql e depois
 --  supabase/atualizar_debito_em_conta.sql; quem já tem a V2 roda só o segundo.)
@@ -3679,5 +3679,26 @@ begin
 end $$;
 
 revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+
+notify pgrst, 'reload schema';
+
+-- ===================== supabase/migrations/0010_avaliacao_fornecedores.sql =====================
+-- =====================================================================
+-- Prumo — 0010_avaliacao_fornecedores.sql
+-- Avaliação (1 a 5 estrelas) dos cadastros (fornecedores, prestadores,
+-- colaboradores), para o ranking de compras.
+-- ADITIVA e re-executável. Não apaga dados.
+-- =====================================================================
+
+alter table public.parties
+  add column if not exists rating smallint;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'parties_rating_chk') then
+    alter table public.parties
+      add constraint parties_rating_chk check (rating is null or rating between 1 and 5);
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

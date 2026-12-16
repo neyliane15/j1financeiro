@@ -12,6 +12,7 @@ import {
   PageHeader,
   PageSpinner,
   Select,
+  StarRating,
   Table,
   TBody,
   TD,
@@ -33,6 +34,7 @@ import { PartyFormModal, ROLE_LABEL } from './PartyFormModal'
 import { useInvalidateCadastros, usePaidByParty, usePartiesOf } from './queries'
 
 type ActiveFilter = 'ativos' | 'inativos' | 'todos'
+type SortBy = 'ranking' | 'pago' | 'nome'
 
 export interface PartiesPageProps {
   type: PartyType
@@ -57,6 +59,7 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
   const [editing, setEditing] = useState<Party | null>(null)
   const [deleting, setDeleting] = useState<Party | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sortBy, setSortBy] = useState<SortBy>('ranking')
 
   const all = useMemo(() => parties.data ?? [], [parties.data])
   const paidMap = paid.data
@@ -65,11 +68,15 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
       all
         .filter((p) => active === 'todos' || (active === 'ativos' ? p.active : !p.active))
         .filter((p) => matchesSearch(search, p.name, p.document, p.role, p.email, p.phone, p.pix_key, p.notes))
-        .sort(
-          (a, b) =>
-            (paidMap?.get(b.id)?.total ?? 0) - (paidMap?.get(a.id)?.total ?? 0) || a.name.localeCompare(b.name, 'pt-BR'),
-        ),
-    [all, active, search, paidMap],
+        .sort((a, b) => {
+          const byName = a.name.localeCompare(b.name, 'pt-BR')
+          const byPaid = (paidMap?.get(b.id)?.total ?? 0) - (paidMap?.get(a.id)?.total ?? 0)
+          if (sortBy === 'nome') return byName
+          if (sortBy === 'pago') return byPaid || byName
+          // ranking: mais estrelas primeiro; empate => quem recebeu mais no ano
+          return (b.rating ?? 0) - (a.rating ?? 0) || byPaid || byName
+        }),
+    [all, active, search, paidMap, sortBy],
   )
 
   const kpis = useMemo(() => {
@@ -90,6 +97,17 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
   function openNew() {
     setEditing(null)
     setFormOpen(true)
+  }
+
+  async function rate(p: Party, rating: number | null) {
+    try {
+      const { error } = await supabase.from('parties').update({ rating }).eq('id', p.id)
+      if (error) throw error
+      await invalidate()
+      toast.success(rating ? `"${p.name}" avaliado com ${rating} estrela${rating > 1 ? 's' : ''}.` : `Avaliação de "${p.name}" removida.`)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
   }
 
   async function toggleActive(p: Party) {
@@ -177,6 +195,18 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
               className="rounded-full"
             />
             <Select
+              aria-label="Ordenar"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              options={[
+                { value: 'ranking', label: 'Ranking (estrelas)' },
+                { value: 'pago', label: 'Mais pagos no ano' },
+                { value: 'nome', label: 'Nome (A–Z)' },
+              ]}
+              containerClassName="sm:w-48"
+              className="rounded-full"
+            />
+            <Select
               aria-label="Ano dos pagamentos"
               value={String(year)}
               onChange={(e) => setYear(Number(e.target.value))}
@@ -207,6 +237,7 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
             <THead>
               <tr>
                 <TH>Nome</TH>
+                <TH>Avaliação</TH>
                 <TH>{roleLabel}</TH>
                 <TH>Contato</TH>
                 <TH>Dados bancários</TH>
@@ -219,7 +250,7 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
             </THead>
             <TBody>
               {filtered.length === 0 ? (
-                <TEmpty colSpan={7}>Nenhum cadastro corresponde aos filtros.</TEmpty>
+                <TEmpty colSpan={8}>Nenhum cadastro corresponde aos filtros.</TEmpty>
               ) : (
                 filtered.map((p) => {
                   const pd = paidMap?.get(p.id)
@@ -229,6 +260,9 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
                         <span className="font-medium">{p.name}</span>
                         {p.document && <span className="mt-0.5 block text-xs tabular-nums text-muted">{p.document}</span>}
                         {p.notes && <span className="mt-0.5 block max-w-[260px] truncate text-xs text-muted">{p.notes}</span>}
+                      </TD>
+                      <TD className="whitespace-nowrap">
+                        <StarRating value={p.rating} onChange={(v) => void rate(p, v)} label={`Avaliação de ${p.name}`} />
                       </TD>
                       <TD className="whitespace-nowrap">{p.role || <span className="text-muted">—</span>}</TD>
                       <TD className="whitespace-nowrap text-xs">
@@ -294,7 +328,7 @@ export function PartiesPage({ type, title, subtitle, plural, newLabel }: Parties
             {filtered.length > 0 && (
               <TFoot>
                 <tr>
-                  <TD colSpan={5} className="text-muted">
+                  <TD colSpan={6} className="text-muted">
                     {filtered.length} cadastro(s)
                   </TD>
                   <TD numeric>{formatBRL(filteredPaid)}</TD>

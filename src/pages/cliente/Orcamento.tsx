@@ -13,6 +13,7 @@ import {
   KpiCard,
   PageHeader,
   PageSpinner,
+  Select,
   StatusBadge,
   Table,
   TBody,
@@ -57,6 +58,8 @@ export default function Orcamento() {
 
   const [status, setStatus] = useState<StatusFilter>('todos')
   const [search, setSearch] = useState('')
+  const [catFilter, setCatFilter] = useState('')
+  const [subFilter, setSubFilter] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<BudgetItem | null>(null)
   const [deleting, setDeleting] = useState<BudgetItem | null>(null)
@@ -127,14 +130,30 @@ export default function Orcamento() {
       items.filter(
         (i) =>
           (status === 'todos' || i.status === status) &&
+          (!catFilter || i.category === catFilter) &&
+          (subFilter === '__none' ? !i.subcategory : !subFilter || i.subcategory === subFilter) &&
           matchesSearch(search, i.description, i.category, i.subcategory, i.supplier, i.payment_method, i.notes),
       ),
-    [items, status, search],
+    [items, status, search, catFilter, subFilter],
   )
+  const subFilterOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          items
+            .filter((i) => !catFilter || i.category === catFilter)
+            .map((i) => i.subcategory)
+            .filter((x): x is string => !!x),
+        ),
+      ).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [items, catFilter],
+  )
+  const filterOn = !!(catFilter || subFilter || search || status !== 'todos')
   const filteredTotal = useMemo(
     () => filtered.reduce((s, i) => (i.status === 'comprado' ? s + i.total : s), 0),
     [filtered],
   )
+  const filteredBought = useMemo(() => filtered.filter((i) => i.status === 'comprado').length, [filtered])
 
   if (clients.isLoading) return <PageSpinner />
   if (clients.isError)
@@ -343,15 +362,76 @@ export default function Orcamento() {
             />
           }
         />
-        <Input
-          aria-label="Buscar item"
-          placeholder="Buscar por item, categoria ou fornecedor"
-          leftIcon={<Search size={16} />}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          containerClassName="mb-4 sm:max-w-md"
-          className="rounded-full"
-        />
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <Input
+            aria-label="Buscar item"
+            placeholder="Buscar por item, categoria ou fornecedor"
+            leftIcon={<Search size={16} />}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="rounded-full"
+          />
+          <Select
+            aria-label="Filtrar por categoria"
+            value={catFilter}
+            onChange={(e) => {
+              setCatFilter(e.target.value)
+              setSubFilter('')
+            }}
+          >
+            <option value="">Todas as categorias</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Filtrar por subcategoria" value={subFilter} onChange={(e) => setSubFilter(e.target.value)}>
+            <option value="">Todas as subcategorias</option>
+            {subFilterOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+            <option value="__none">Sem subcategoria</option>
+          </Select>
+          {filterOn && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setSearch('')
+                setCatFilter('')
+                setSubFilter('')
+                setStatus('todos')
+              }}
+            >
+              Limpar
+            </Button>
+          )}
+        </div>
+        {filterOn && items.length > 0 && (
+          <div
+            data-testid="total-filtrado"
+            className="mb-4 grid grid-cols-1 gap-3 rounded-sub border border-brand/40 bg-brand-soft p-4 sm:grid-cols-3"
+          >
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted">Total comprado (filtrado)</p>
+              <p className="text-xl font-semibold tabular-nums text-fg">{formatBRL(filteredTotal)}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted">Itens</p>
+              <p className="text-xl font-semibold tabular-nums text-fg">
+                {filteredBought} comprado(s) de {filtered.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted">% do total comprado</p>
+              <p className="text-xl font-semibold tabular-nums text-fg">
+                {formatPercent(kpis.comprado > 0 ? filteredTotal / kpis.comprado : 0)}
+              </p>
+            </div>
+          </div>
+        )}
         {budget.isError ? (
           <QueryError error={budget.error} onRetry={() => void budget.refetch()} />
         ) : budget.isLoading ? (
@@ -480,7 +560,7 @@ export default function Orcamento() {
               <TFoot>
                 <tr>
                   <TD colSpan={6} className="text-muted">
-                    Total comprado {status === 'todos' && !search ? '' : '(filtrado) '}— abatido no caixa da obra
+                    Total comprado {filterOn ? '(filtrado) ' : ''}— abatido no caixa da obra
                   </TD>
                   <TD numeric>{formatBRL(filteredTotal)}</TD>
                   <TD colSpan={2} />

@@ -2,8 +2,9 @@ import { test, expect, loginAs, dialog, toast, createCompany, signedClient, type
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
- * Caixa da Obra: o lançamento é só de ENTRADA (saídas vêm do Orçamento comprado).
- * Entrada em parcelas vai para o Contas a Receber; cada parcela entra no caixa ao ser recebida.
+ * Caixa da Obra: o lançamento é só de ENTRADA (saídas vêm do Orçamento comprado),
+ * com tipo de entrada, valor, data e forma em que foi creditado.
+ * Parcelas já lançadas no Contas a Receber entram no caixa quando recebidas.
  */
 let co: TestCompany
 let api: SupabaseClient
@@ -17,46 +18,31 @@ test.beforeAll(async () => {
   clientId = c.data!.id
 })
 
-test('entrada em 3 parcelas vai para o Contas a Receber e entra no caixa ao receber', async ({ page }) => {
+test('parcelas lançadas antes no Contas a Receber entram no caixa ao receber', async ({ page }) => {
+  // o modal do caixa não cria mais parcelas; as que já existiam (0009) continuam sincronizando
+  const group = crypto.randomUUID()
+  const ins = await api.from('accounts_receivable').insert(
+    ['2025-03-10', '2025-04-10', '2025-05-10'].map((due, i) => ({
+      client_id: clientId,
+      customer: 'Família Prado',
+      description: `Aporte obra (${i + 1}/3)`,
+      amount: 1000,
+      competence_date: '2025-03-10',
+      due_date: due,
+      client_cash_category: 'CRÉDITO',
+      installment_group: group,
+      installment_number: i + 1,
+      installment_count: 3,
+    })),
+  )
+  expect(ins.error).toBeNull()
   await loginAs(page, co.email, co.password, /\/empresa$/)
   await page.goto(`/cliente/${clientId}/caixa`)
-  await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
-  const d = dialog(page, 'Novo lançamento')
-  await expect(d.getByRole('radio', { name: 'Saída' })).toHaveCount(0)
-  await expect(d).toContainText('As saídas entram pelo Orçamento')
-  await d.getByLabel('Parcelas').fill('3')
-  await d.getByLabel(/^Valor total/).fill('3.000,00')
-  await d.getByLabel(/^1º vencimento/).fill('2025-03-10')
-  await d.getByLabel(/^Categoria/).fill('CRÉDITO')
-  await d.getByLabel(/^Descrição/).fill('Aporte obra')
-  await expect(d.getByTestId('plano-parcelas').locator('li')).toHaveText([
-    '1/3 · 10/03/2025R$ 1.000,00',
-    '2/3 · 10/04/2025R$ 1.000,00',
-    '3/3 · 10/05/2025R$ 1.000,00',
-  ])
-  await d.getByRole('button', { name: 'Lançar parcelas' }).click()
-  await expect(toast(page, '3 parcelas lançadas no Contas a Receber.')).toBeVisible()
 
   // nada no caixa ainda; parcelas listadas como a receber
   const pend = page.getByRole('table', { name: 'Parcelas a receber' })
   await expect(pend.locator('tbody tr')).toHaveCount(3)
   await expect(page.getByText('Nenhum lançamento', { exact: true })).toBeVisible()
-
-  const { data } = await api
-    .from('accounts_receivable')
-    .select('description,amount,client_id,customer,competence_date,due_date,client_cash_category')
-    .order('due_date')
-  expect(data).toEqual(
-    ['2025-03-10', '2025-04-10', '2025-05-10'].map((due, i) => ({
-      description: `Aporte obra (${i + 1}/3)`,
-      amount: 1000,
-      client_id: clientId,
-      customer: 'Família Prado',
-      competence_date: '2025-03-10',
-      due_date: due,
-      client_cash_category: 'CRÉDITO',
-    })),
-  )
 
   // recebe a 1ª parcela no Contas a Receber
   await page.goto('/empresa/contas-receber?inicio=2025-03&fim=2025-05')
@@ -86,20 +72,26 @@ test('entrada em 3 parcelas vai para o Contas a Receber e entra no caixa ao rece
   await expect(page.getByRole('row', { name: /Aporte obra \(1\/3\)/ })).toHaveCount(1) // só na lista de parcelas
 })
 
-test('entrada à vista (1 parcela) entra direto no caixa', async ({ page }) => {
+test('entrada: só tipo de entrada, valor, data e forma em que foi creditado', async ({ page }) => {
+  const b = await api.from('bank_accounts').insert({ name: 'Conta Obra', bank_name: '001 – Banco do Brasil' }).select('id').single()
+  expect(b.error).toBeNull()
   await loginAs(page, co.email, co.password, /\/empresa$/)
   await page.goto(`/cliente/${clientId}/caixa`)
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
-  const d = dialog(page, 'Novo lançamento')
-  await d.getByLabel(/^Data/).fill('2025-03-01')
+  const d = dialog(page, 'Nova entrada')
+  await expect(d).toContainText('As saídas entram pelo Orçamento')
+  const labels = await d.locator('label').allInnerTexts()
+  expect(labels.map((l) => l.replace(/\s*\*$/, '').trim())).toEqual(['Tipo de entrada', 'Valor', 'Data', 'Forma em que foi creditado'])
+  await d.getByLabel(/^Tipo de entrada/).fill('SINAL')
   await d.getByLabel(/^Valor/).fill('500,00')
-  await d.getByLabel(/^Categoria/).fill('CRÉDITO')
-  await d.getByLabel(/^Descrição/).fill('Sinal')
-  await d.getByRole('button', { name: 'Registrar' }).click()
+  await d.getByLabel(/^Data/).fill('2025-03-01')
+  await d.getByLabel('Forma em que foi creditado').selectOption('PIX')
+  await d.getByLabel(/^Banco creditado/).selectOption(b.data!.id)
+  await d.getByRole('button', { name: 'Registrar entrada' }).click()
   await expect(toast(page, 'Lançamento registrado.')).toBeVisible()
-  await expect(page.getByRole('row', { name: /Sinal/ })).toContainText('R$ 500,00')
-  const { data } = await api.from('client_cash_entries').select('type').eq('description', 'Sinal').single()
-  expect(data!.type).toBe('entrada')
+  await expect(page.getByRole('row', { name: /SINAL/ })).toContainText('R$ 500,00')
+  const { data } = await api.from('client_cash_entries').select('type,category,payment_method,entry_date,bank_account_id').eq('category', 'SINAL').single()
+  expect(data).toEqual({ type: 'entrada', category: 'SINAL', payment_method: 'PIX', entry_date: '2025-03-01', bank_account_id: b.data!.id })
 })
 
 test('Orçamento: subcategorias dos comprados com as etapas de obra, em ordem alfabética', async ({ page }) => {

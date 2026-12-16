@@ -53,8 +53,9 @@ test('fornecedor: CRUD com máscaras, PIX, dados bancários, inativar e total pa
 
   const table = page.getByRole('table', { name: 'Fornecedores' })
   const row = table.locator('tbody tr', { hasText: 'Casa do Construtor Ltda' })
-  expect((await rowCells(row)).slice(0, 6)).toEqual([
+  expect((await rowCells(row)).slice(0, 7)).toEqual([
     'Casa do Construtor Ltda 12.345.678/0001-90',
+    '', // Avaliação (estrelas, ainda sem nota)
     'Material de construção',
     '(21) 98765-4321 vendas@casadoconstrutor.com',
     'PIX 12.345.678/0001-90 Itaú · ag. 0912 · cc 45871-3',

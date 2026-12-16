@@ -427,6 +427,8 @@ export interface Party {
   account_number: string | null
   role: string | null
   notes: string | null
+  /** avaliação 1–5 estrelas (0010); null = sem avaliação */
+  rating?: number | null
   active: boolean
   created_at: Timestamp
 }

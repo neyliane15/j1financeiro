@@ -27,6 +27,7 @@ import {
   Textarea,
   cn,
   useToast,
+  StarRating,
 } from '@/components/ui'
 import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, parseISODate, todayISO } from '@/lib/format'
@@ -118,6 +119,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [partyFilter, setPartyFilter] = useState('')
+  const [subcategoryFilter, setSubcategoryFilter] = useState('')
   const [costCenterFilter, setCostCenterFilter] = useState(() => params.get('centro') ?? '')
 
   const unitId = bu.selectedId
@@ -157,22 +159,17 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
     return m
   }, [rows, cfg.settledStatus, today])
 
-  const filtered = useMemo(() => {
+  // filtros de conteúdo (tudo menos o status): os cards de cima somam só o que passa neles
+  const contentFiltered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter((r) => {
-      const d = due.get(r.id)!
-      const open = r.status === 'pendente' || r.status === 'vencido'
-      if (status === 'aberto' && !open) return false
-      if (status === 'pendente' && r.status !== 'pendente') return false
-      if (status === 'vencido' && r.status !== 'vencido') return false
-      if (status === 'hoje' && !(open && d.venceHoje)) return false
-      if (status === 'proximos' && !(open && d.proximos7)) return false
-      if (status === 'liquidado' && r.status !== cfg.settledStatus) return false
       if (
         categoryFilter === '__none'
           ? r.category_id !== null
           : categoryFilter && r.category_id !== categoryFilter && categories.tree.rootOf(r.category_id)?.id !== categoryFilter
       )
+        return false
+      if (subcategoryFilter === '__none' ? !!r.subcategory : subcategoryFilter && r.subcategory !== subcategoryFilter)
         return false
       if (costCenterFilter === '__none' ? r.cost_center_id !== null : costCenterFilter && r.cost_center_id !== costCenterFilter)
         return false
@@ -195,14 +192,37 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       }
       return true
     })
-  }, [rows, due, status, categoryFilter, costCenterFilter, partyFilter, search, cfg.settledStatus, clientName, costCenters.byId, partyLabel])
+  }, [rows, categoryFilter, subcategoryFilter, costCenterFilter, partyFilter, search, clientName, costCenters.byId, partyLabel, categories.tree])
+
+  const filtered = useMemo(
+    () =>
+      contentFiltered.filter((r) => {
+        const d = due.get(r.id)!
+        const open = r.status === 'pendente' || r.status === 'vencido'
+        if (status === 'aberto' && !open) return false
+        if (status === 'pendente' && r.status !== 'pendente') return false
+        if (status === 'vencido' && r.status !== 'vencido') return false
+        if (status === 'hoje' && !(open && d.venceHoje)) return false
+        if (status === 'proximos' && !(open && d.proximos7)) return false
+        if (status === 'liquidado' && r.status !== cfg.settledStatus) return false
+        return true
+      }),
+    [contentFiltered, due, status, cfg.settledStatus],
+  )
+  const contentFilterOn = !!(search || categoryFilter || subcategoryFilter || partyFilter || costCenterFilter)
+  const subcategoryOptions = useMemo(
+    () => [...new Set(rows.map((r) => r.subcategory ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [rows],
+  )
 
   const kpis = useMemo(() => {
-    const by = (s: AccountRow['status']) => rows.filter((r) => r.status === s)
+    // com filtro de categoria/subcategoria/fornecedor/busca: totais só dos filtrados
+    const base = contentFiltered
+    const by = (s: AccountRow['status']) => base.filter((r) => r.status === s)
     const settled = by(cfg.settledStatus)
     return {
-      total: sumBy(rows, (r) => r.amount),
-      totalCount: rows.length,
+      total: sumBy(base, (r) => r.amount),
+      totalCount: base.length,
       settled: sumBy(settled, (r) => r.settled_amount ?? r.amount),
       settledCount: settled.length,
       pending: sumBy(by('pendente'), (r) => r.amount),
@@ -210,7 +230,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       overdue: sumBy(by('vencido'), (r) => r.amount),
       overdueCount: by('vencido').length,
     }
-  }, [rows, cfg.settledStatus])
+  }, [contentFiltered, cfg.settledStatus])
 
   // ---------- Modais ----------
   const [editing, setEditing] = useState<AccountRow | 'new' | null>(null)
@@ -231,7 +251,16 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
     FINANCE_KEYS,
   )
 
-  const hasFilters = !!(search || status || categoryFilter || partyFilter || costCenterFilter)
+  const hasFilters = !!(search || status || categoryFilter || subcategoryFilter || partyFilter || costCenterFilter)
+  const filterLabel = [
+    categoryFilter === '__none' ? 'Sem categoria' : categoryFilter ? categories.tree.byId.get(categoryFilter)?.name : '',
+    subcategoryFilter === '__none' ? 'Sem subcategoria' : subcategoryFilter,
+    partyFilter,
+    costCenterFilter ? (costCenterFilter === '__none' ? 'Sem centro de custo' : costCenters.byId.get(costCenterFilter)?.name) : '',
+    search ? `“${search}”` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const pluralCount = (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`
   // unidade específica selecionada: a coluna seria redundante
   const showUnit = bu.hasUnits && !bu.selectedId
@@ -253,10 +282,14 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          title="Total do período"
+          title={contentFilterOn ? 'Total filtrado' : 'Total do período'}
           value={list.isError ? '—' : kpis.total}
           loading={list.isLoading}
-          hint={`${pluralCount(kpis.totalCount)} com vencimento em ${period.label}`}
+          hint={
+            contentFilterOn
+              ? `${pluralCount(kpis.totalCount)} · ${filterLabel}`
+              : `${pluralCount(kpis.totalCount)} com vencimento em ${period.label}`
+          }
         />
         <KpiCard
           title={cfg.settledLabel}
@@ -282,7 +315,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           actions={<PeriodFilter value={period} onChange={period.setPeriod} />}
         />
 
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))_auto]">
           <Input
             aria-label="Buscar"
             placeholder={`Buscar por descrição, ${cfg.partyLabel.toLowerCase()}, categoria...`}
@@ -330,6 +363,22 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
             <CategoryFilterOptions categories={categories.data} />
             <option value="__none">Sem categoria</option>
           </Select>
+          <Select
+            aria-label="Filtrar por subcategoria"
+            value={subcategoryFilter}
+            onChange={(e) => setSubcategoryFilter(e.target.value)}
+          >
+            <option value="">Subcategorias</option>
+            {subcategoryOptions.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+            {subcategoryFilter && subcategoryFilter !== '__none' && !subcategoryOptions.includes(subcategoryFilter) && (
+              <option value={subcategoryFilter}>{subcategoryFilter}</option>
+            )}
+            <option value="__none">Sem subcategoria</option>
+          </Select>
           {hasFilters && (
             <Button
               variant="ghost"
@@ -337,6 +386,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
               onClick={() => {
                 setSearch('')
                 setCategoryFilter('')
+                setSubcategoryFilter('')
                 setPartyFilter('')
                 setCostCenterFilter('')
                 setStatus('')
@@ -441,6 +491,9 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                         ) : (
                           <span className="text-muted">—</span>
                         )}
+                        {kind === 'pagar' && linkedParty?.rating ? (
+                          <StarRating value={linkedParty.rating} size={12} label={`Avaliação de ${linkedParty.name}`} />
+                        ) : null}
                         {kind === 'receber' && obra && <p className="text-xs text-muted">Obra: {obra}</p>}
                       </TD>
                       {showUnit && (

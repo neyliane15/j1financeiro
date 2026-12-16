@@ -27,15 +27,16 @@ async function addCash(page: Page, type: 'Entrada' | 'Saída', date: string, val
     await page.reload()
     return
   }
+  // entrada: só tipo de entrada, valor, data e forma em que foi creditado
+  expect(description).toBe('')
   await page.getByRole('button', { name: 'Novo lançamento' }).first().click()
-  const d = dialog(page, 'Novo lançamento')
-  // só entradas: as saídas vêm do Orçamento comprado
+  const d = dialog(page, 'Nova entrada')
   await expect(d.getByRole('radio', { name: 'Saída' })).toHaveCount(0)
-  await d.getByLabel(/^Data/).fill(date)
+  for (const gone of ['Parcelas', 'Descrição', 'Sub-categoria', 'Favorecido']) await expect(d.getByLabel(gone)).toHaveCount(0)
+  await d.getByLabel(/^Tipo de entrada/).fill(category)
   await d.getByLabel(/^Valor/).fill(value)
-  await d.getByLabel(/^Categoria/).fill(category)
-  await d.getByLabel(/^Descrição/).fill(description)
-  await d.getByRole('button', { name: 'Registrar' }).click()
+  await d.getByLabel(/^Data/).fill(date)
+  await d.getByRole('button', { name: 'Registrar entrada' }).click()
   await expect(toast(page, 'Lançamento registrado.').last()).toBeVisible()
   await expect(d).toBeHidden()
 }
@@ -75,9 +76,9 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
     await login(page)
     await page.goto(`${clientUrl}/caixa`)
     await expect(page.getByRole('heading', { name: 'Caixa da Obra' })).toBeVisible()
-    await addCash(page, 'Entrada', '2025-01-05', '1000000', 'Aporte', 'Aporte inicial')
+    await addCash(page, 'Entrada', '2025-01-05', '1000000', 'Aporte inicial', '')
     await addCash(page, 'Saída', '2025-01-10', '150000', 'Mão de obra', 'Pedreiro')
-    await addCash(page, 'Entrada', '2025-01-20', '200000', 'Aporte', 'Segundo aporte')
+    await addCash(page, 'Entrada', '2025-01-20', '200000', 'Segundo aporte', '')
 
     // layout da planilha (V2): Data · Favorecido · Categoria · Sub-categoria · Descrição · Pgto · Crédito · Débito · Saldo
     const headers = await page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Saldo' }) }).locator('thead th').allInnerTexts()
@@ -85,9 +86,9 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
       'Data', 'Favorecido (Fornecedor)', 'Categoria', 'Sub-categoria', 'Descrição', 'Pgto', 'Crédito', 'Débito', 'Saldo',
     ])
     await expect.poll(() => cashRows(page)).toEqual([
-      ['05/01/2025', '—', 'Aporte', '—', 'Aporte inicial', '—', 'R$ 10.000,00', '—', 'R$ 10.000,00'],
+      ['05/01/2025', '—', 'Aporte inicial', '—', '—', '—', 'R$ 10.000,00', '—', 'R$ 10.000,00'],
       ['10/01/2025', '—', 'Mão de obra', '—', 'Pedreiro', '—', '—', 'R$ 1.500,00', 'R$ 8.500,00'],
-      ['20/01/2025', '—', 'Aporte', '—', 'Segundo aporte', '—', 'R$ 2.000,00', '—', 'R$ 10.500,00'],
+      ['20/01/2025', '—', 'Segundo aporte', '—', '—', '—', 'R$ 2.000,00', '—', 'R$ 10.500,00'],
     ])
 
     // edita a saída manual
@@ -206,9 +207,9 @@ test.describe.serial('Cliente: caixa e orçamento', () => {
     expect(lines[1]).toMatch(/^CLIENTE:;Obra Residencial E2E;;OBRA:;/)
     expect(lines.slice(4)).toEqual([
       'DATA;FAVORECIDO;CATEGORIA;SUB-CATEGORIA;DESCRIÇÃO;PGTº;CRÉDITO;DÉBITO;SALDO;OBSERVAÇÃO',
-      '05/01/2025;;Aporte;;Aporte inicial;;10.000,00;;10.000,00;',
+      '05/01/2025;;Aporte inicial;;;;10.000,00;;10.000,00;',
       '10/01/2025;;Mão de obra;;Pedreiro;;;1.200,00;8.800,00;',
-      '20/01/2025;;Aporte;;Segundo aporte;;2.000,00;;10.800,00;',
+      '20/01/2025;;Segundo aporte;;;;2.000,00;;10.800,00;',
       ';;;;TOTAL;;12.000,00;1.200,00;10.800,00;',
       '',
     ])

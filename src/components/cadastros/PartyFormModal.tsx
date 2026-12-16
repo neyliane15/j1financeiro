@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Switch } from '@/components/ui/Switch'
+import { StarRating } from '@/components/ui/StarRating'
+import { Field } from '@/components/ui/Field'
 import { Textarea } from '@/components/ui/Textarea'
 import { useToast } from '@/components/ui/Toast'
 import { useAuth } from '@/contexts/AuthContext'
@@ -31,6 +33,7 @@ interface FormState {
   agency: string
   account_number: string
   notes: string
+  rating: number | null
   active: boolean
 }
 
@@ -45,6 +48,7 @@ const empty: FormState = {
   agency: '',
   account_number: '',
   notes: '',
+  rating: null,
   active: true,
 }
 
@@ -84,6 +88,7 @@ export function PartyFormModal({ open, onClose, type, party, onSaved }: PartyFor
             agency: party.agency ?? '',
             account_number: party.account_number ?? '',
             notes: party.notes ?? '',
+            rating: party.rating ?? null,
             active: party.active,
           }
         : empty,
@@ -122,6 +127,8 @@ export function PartyFormModal({ open, onClose, type, party, onSaved }: PartyFor
       account_number: orNull(form.account_number),
       notes: orNull(form.notes),
       active: form.active,
+      // só envia quando há nota (compatível com bancos sem a migration 0010)
+      ...(form.rating || party?.rating ? { rating: form.rating } : {}),
     }
     try {
       const res = editing
@@ -183,6 +190,11 @@ export function PartyFormModal({ open, onClose, type, party, onSaved }: PartyFor
           inputMode="numeric"
           placeholder="000.000.000-00"
         />
+        <Field label="Avaliação" hint="Estrelas para o ranking de compras (clique de novo para tirar).">
+          <div className="flex h-11 items-center">
+            <StarRating value={form.rating} onChange={(v) => set('rating', v)} size={22} label="Avaliação" />
+          </div>
+        </Field>
         <Input
           label={role.label}
           value={form.role}

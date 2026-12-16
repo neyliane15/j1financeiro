@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { BadgeCheck, ChevronDown } from 'lucide-react'
 import { cn } from '@/components/ui/cn'
+import { StarRating } from '@/components/ui/StarRating'
 import { Field, controlClass } from '@/components/ui/Field'
 import { matchesSearch, normalizeText } from '@/components/cliente/utils'
 import { PARTY_TYPE_LABEL, type Party, type PartyType } from '@/lib/types'
@@ -71,7 +72,11 @@ export function PartyCombobox({
   type Option = { kind: 'party'; party: Party } | { kind: 'free'; name: string }
   const options: Option[] = useMemo(() => {
     const q = value.partyId ? '' : value.name
-    const ps = all.filter((p) => matchesSearch(q, p.name, p.document, p.role)).slice(0, 30)
+    // ranking: melhor avaliados primeiro
+    const ps = all
+      .filter((p) => matchesSearch(q, p.name, p.document, p.role))
+      .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.name.localeCompare(b.name, 'pt-BR'))
+      .slice(0, 30)
     const names = new Set(all.map((p) => normalizeText(p.name)))
     const free = (freeSuggestions ?? [])
       .filter((n) => n && !names.has(normalizeText(n)) && matchesSearch(q, n))
@@ -197,7 +202,10 @@ export function PartyCombobox({
                         {o.party.name}
                         {o.party.role && <span className="ml-2 text-xs text-muted">{o.party.role}</span>}
                       </span>
-                      <span className="shrink-0 text-[11px] text-muted">{PARTY_TYPE_LABEL[o.party.type]}</span>
+                      <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted">
+                        {!!o.party.rating && <StarRating value={o.party.rating} size={11} label={o.party.name} />}
+                        {PARTY_TYPE_LABEL[o.party.type]}
+                      </span>
                     </>
                   ) : (
                     <>
