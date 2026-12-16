@@ -29,6 +29,9 @@ export interface PartyComboboxProps {
   freeSuggestions?: string[]
   maxLength?: number
   id?: string
+  autoFocus?: boolean
+  /** etiqueta das sugestões livres (default "já usado") */
+  freeTag?: string | ((name: string) => string)
 }
 
 /**
@@ -50,11 +53,15 @@ export function PartyCombobox({
   freeSuggestions,
   maxLength = 160,
   id,
+  autoFocus,
+  freeTag = 'já usado',
 }: PartyComboboxProps) {
   const autoId = useId()
   const inputId = id ?? autoId
   const listId = `${inputId}-list`
   const parties = usePartiesOf(types)
+  /** types = [] => sem cadastros, só nomes livres (ex.: clientes no Contas a Receber) */
+  const freeOnly = Array.isArray(types) && types.length === 0
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -125,6 +132,7 @@ export function PartyCombobox({
           aria-autocomplete="list"
           aria-invalid={!!error}
           autoComplete="off"
+          autoFocus={autoFocus}
           disabled={disabled}
           maxLength={maxLength}
           placeholder={placeholder}
@@ -157,7 +165,11 @@ export function PartyCombobox({
           >
             {options.length === 0 ? (
               <li className="px-3 py-2 text-xs text-muted">
-                {parties.isLoading
+                {freeOnly
+                  ? value.name.trim()
+                    ? 'Nenhum nome encontrado — será salvo como digitado.'
+                    : 'Digite o nome.'
+                  : parties.isLoading
                   ? 'Carregando cadastros…'
                   : value.name.trim()
                     ? 'Nenhum cadastro encontrado — será salvo como texto livre.'
@@ -190,7 +202,9 @@ export function PartyCombobox({
                   ) : (
                     <>
                       <span className="min-w-0 truncate">{o.name}</span>
-                      <span className="shrink-0 text-[11px] text-muted">já usado</span>
+                      <span className="shrink-0 text-[11px] text-muted">
+                        {typeof freeTag === 'function' ? freeTag(o.name) : freeTag}
+                      </span>
                     </>
                   )}
                 </li>

@@ -177,6 +177,7 @@ export function PartyCombobox({
   types = ['fornecedor', 'prestador', 'colaborador'],
   placeholder,
   className,
+  freeSuggestions,
 }: {
   label: string
   text: string
@@ -185,6 +186,8 @@ export function PartyCombobox({
   types?: PartyType[]
   placeholder?: string
   className?: string
+  /** nomes livres sugeridos (além dos cadastros) */
+  freeSuggestions?: string[]
 }) {
   return (
     <CadPartyCombobox
@@ -192,6 +195,7 @@ export function PartyCombobox({
       value={{ partyId, name: text }}
       onChange={(v) => onChange({ text: v.name, partyId: v.partyId })}
       types={types}
+      freeSuggestions={freeSuggestions}
       placeholder={placeholder}
       containerClassName={className}
     />

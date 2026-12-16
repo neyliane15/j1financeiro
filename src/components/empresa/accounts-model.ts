@@ -96,6 +96,10 @@ export interface AccountRow {
   hasSubcategory: boolean
   vence_hoje: boolean | null
   dias_atraso: number | null
+  /** parcela N de M (só Contas a Receber) */
+  installment_group: string | null
+  installment_number: number | null
+  installment_count: number | null
 }
 
 export type AnyAccountView = (AccountPayableView | AccountReceivableView) & AccountV2Fields
@@ -111,6 +115,9 @@ export function normalizeAccount(kind: AccountsKind, r: AnyAccountView): Account
     vence_hoje: r.vence_hoje ?? null,
     dias_atraso: r.dias_atraso ?? null,
     client_id: r.client_id ?? null,
+    installment_group: null as string | null,
+    installment_number: null as number | null,
+    installment_count: null as number | null,
   }
   if (kind === 'pagar') {
     const p = r as AccountPayableView & AccountV2Fields
@@ -147,6 +154,9 @@ export function normalizeAccount(kind: AccountsKind, r: AnyAccountView): Account
     notes: c.notes,
     status: c.status,
     ...v2,
+    installment_group: c.installment_group ?? null,
+    installment_number: c.installment_number ?? null,
+    installment_count: c.installment_count ?? null,
   }
 }
 

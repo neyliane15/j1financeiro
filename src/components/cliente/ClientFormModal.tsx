@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, useLayoutEffect } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
@@ -9,11 +9,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { unwrap } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import { useBusinessUnits } from '@/components/cadastros/queries'
+import { PartyCombobox } from '@/components/cadastros/PartyCombobox'
+import { useTable } from '@/hooks/useSupabaseQuery'
 import { todayISO } from '@/lib/format'
 import { CLIENT_STATUS_LABEL, CLIENT_STATUS_ORDER, type Client, type ClientStatus } from '@/lib/types'
 import { useClients, useInvalidateCliente } from './queries'
 import { clientStatus } from './status'
-import { EMAIL_RE, formatDocument, formatPhone, isValidDocumentLength } from './utils'
+import { EMAIL_RE, formatDocument, formatPhone, isValidDocumentLength, normalizeText } from './utils'
 
 export interface ClientFormModalProps {
   open: boolean
@@ -77,11 +79,50 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [saving, setSaving] = useState(false)
   const editing = !!client
+  const [filledFrom, setFilledFrom] = useState<string | null>(null)
+
+  // nomes que já existem no sistema: clientes (outras obras) e clientes do Contas a Receber
+  const receivableNames = useTable<{ customer: string | null }>('accounts_receivable', {
+    key: ['accounts_receivable', 'customer-names'],
+    select: 'customer',
+    enabled: open,
+  })
+  const knownNames = useMemo(() => {
+    const byNorm = new Map<string, { name: string; kind: 'cliente' | 'receber' }>()
+    for (const c of clients.data ?? []) byNorm.set(normalizeText(c.name), { name: c.name, kind: 'cliente' })
+    for (const r of receivableNames.data ?? []) {
+      const n = r.customer?.trim()
+      if (n && !byNorm.has(normalizeText(n))) byNorm.set(normalizeText(n), { name: n, kind: 'receber' })
+    }
+    return [...byNorm.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [clients.data, receivableNames.data])
+  const nameKind = useMemo(() => new Map(knownNames.map((k) => [k.name, k.kind])), [knownNames])
+
+  /** escolheu um nome já cadastrado: copia CPF/CNPJ, telefone e e-mail do cadastro mais recente */
+  function chooseName(name: string) {
+    set('name', name)
+    if (editing) return
+    const same = (clients.data ?? [])
+      .filter((c) => normalizeText(c.name) === normalizeText(name))
+      .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))[0]
+    if (!same) {
+      setFilledFrom(null)
+      return
+    }
+    setForm((f) => ({
+      ...f,
+      document: f.document || same.document || '',
+      phone: f.phone || same.phone || '',
+      email: f.email || same.email || '',
+    }))
+    setFilledFrom(same.obra_name || same.name)
+  }
 
   // layout effect: o formulário é reiniciado antes do 1º paint do modal (nada digitado se perde)
   useLayoutEffect(() => {
     if (!open) return
     setErrors({})
+    setFilledFrom(null)
     setForm(
       client
         ? {
@@ -196,13 +237,17 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       }
     >
       <form id="client-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input
+        <PartyCombobox
           label="Nome do cliente"
           required
           autoFocus
-          value={form.name}
-          onChange={(e) => set('name', e.target.value)}
+          types={[]}
+          freeSuggestions={knownNames.map((k) => k.name)}
+          freeTag={(n) => (nameKind.get(n) === 'cliente' ? 'cliente cadastrado' : 'contas a receber')}
+          value={{ partyId: null, name: form.name }}
+          onChange={(v) => (knownNames.some((k) => k.name === v.name) ? chooseName(v.name) : set('name', v.name))}
           error={errors.name}
+          hint={filledFrom ? `Cliente já existe — contato copiado de “${filledFrom}”.` : undefined}
           maxLength={160}
           placeholder="Ex.: Residência Silva"
         />

@@ -128,6 +128,10 @@ export interface AccountReceivable {
   received_amount: number | null
   payment_method: string | null
   notes: string | null
+  /** parcelas (0008): mesma competência, vencimentos mensais */
+  installment_group?: UUID | null
+  installment_number?: number | null
+  installment_count?: number | null
   created_by: UUID | null
   created_at: Timestamp
 }

@@ -84,7 +84,7 @@ for (const kind of ['pagar', 'receber'] as const) {
     await expect(d).toBeHidden()
 
     const row = page.getByRole('row', { name: new RegExp(desc) })
-    expect(await rowCells(row)).toEqual([`${br(due)} Comp. ${br(TODAY)}`, desc, 'Parceiro XPTO', '—', cfg.category, 'R$ 1.500,00', 'Pendente', cfg.verb])
+    expect(await rowCells(row)).toEqual([`${br(due)} Comp. ${br(TODAY)}`, desc, 'Parceiro XPTO', ...(kind === 'pagar' ? ['—'] : []), cfg.category, 'R$ 1.500,00', 'Pendente', cfg.verb])
 
     // editar
     await row.getByRole('button', { name: 'Editar' }).click()

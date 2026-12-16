@@ -1,0 +1,122 @@
+import { test, expect, loginAs, dialog, toast, rowCells, createCompany, signedClient, type TestCompany } from './fixtures'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/**
+ * Contas a Receber: subcategorias Projeto/Vistoria, sem centro de custo, cliente sem
+ * fornecedores/prestadores e PARCELAS (total na DRE pela competência; parcelas no fluxo).
+ * Caixa da Obra: nome do cliente sugerido quando já existe no sistema.
+ */
+let co: TestCompany
+let api: SupabaseClient
+
+test.beforeAll(async () => {
+  co = await createCompany(`Parcelas ${Date.now()}`)
+  api = (await signedClient(co.email, co.password)).client
+  const p = await api.from('parties').insert([
+    { type: 'fornecedor', name: 'Loja Fornecedora' },
+    { type: 'prestador', name: 'Lucas Prestador' },
+  ])
+  expect(p.error).toBeNull()
+  const c = await api.from('clients').insert({ name: 'Luana Martins', obra_name: 'Casa Luana', phone: '(21) 99888-7766', document: '123.456.789-09' })
+  expect(c.error).toBeNull()
+})
+
+test('Contas a Receber: Projeto/Vistoria, sem centro de custo e cliente sem fornecedores', async ({ page }) => {
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/empresa/contas-receber')
+  await expect(page.getByRole('combobox', { name: 'Filtrar por centro de custo' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Nova conta a receber' }).first().click()
+  const d = dialog(page, 'Nova conta a receber')
+  await expect(d.getByLabel('Centro de custo')).toHaveCount(0)
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
+  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
+
+  const cliente = d.getByRole('combobox', { name: 'Cliente', exact: true })
+  await cliente.fill('L')
+  const list = d.getByRole('listbox')
+  await expect(list.getByRole('option', { name: /Luana Martins/ })).toBeVisible()
+  await expect(list.getByRole('option', { name: /Loja Fornecedora/ })).toHaveCount(0)
+  await expect(list.getByRole('option', { name: /Lucas Prestador/ })).toHaveCount(0)
+})
+
+test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com as parcelas', async ({ page }) => {
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')
+  await page.getByRole('button', { name: 'Nova conta a receber' }).first().click()
+  const d = dialog(page, 'Nova conta a receber')
+  await d.getByLabel('Descrição').fill('Projeto residencial')
+  await d.getByRole('combobox', { name: 'Cliente', exact: true }).fill('Luana Martins')
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
+  await d.getByLabel('Subcategoria').selectOption({ label: 'Projeto' })
+  await d.getByLabel(/^Valor/).fill('9.000,00')
+  await d.getByLabel('Parcelas').fill('3')
+  await d.getByLabel(/^1º vencimento/).fill('2025-01-31')
+  await d.getByLabel(/^Competência/).fill('2025-01-15')
+  await expect(d.getByLabel(/^Valor total/)).toBeVisible()
+  await expect(d.getByTestId('plano-parcelas').locator('li')).toHaveText([
+    '1/3 · 31/01/2025R$ 3.000,00',
+    '2/3 · 28/02/2025R$ 3.000,00',
+    '3/3 · 31/03/2025R$ 3.000,00',
+  ])
+  await d.getByRole('button', { name: 'Cadastrar' }).click()
+  await expect(toast(page, '3 parcelas criadas.')).toBeVisible()
+
+  const t = page.getByRole('table', { name: 'Contas a Receber' })
+  await expect(t.getByTestId('parcela-info')).toHaveText(['Parcela 1/3', 'Parcela 2/3', 'Parcela 3/3'])
+  await expect(t.locator('thead')).not.toContainText('Centro de custo')
+
+  const { data } = await api
+    .from('accounts_receivable')
+    .select('description,amount,competence_date,due_date,installment_number,installment_count,subcategory')
+    .order('due_date')
+  expect(data).toEqual([1, 2, 3].map((n) => ({
+    description: `Projeto residencial (${n}/3)`,
+    amount: 3000,
+    competence_date: '2025-01-15',
+    due_date: ['2025-01-31', '2025-02-28', '2025-03-31'][n - 1],
+    installment_number: n,
+    installment_count: 3,
+    subcategory: 'Projeto',
+  })))
+
+  // recebe a 1ª parcela
+  await t.getByRole('button', { name: 'Receber: Projeto residencial (1/3)' }).click()
+  const s = dialog(page, 'Registrar recebimento')
+  await s.getByLabel(/^Data do recebimento/).fill('2025-01-31')
+  await s.getByRole('button', { name: /Confirmar|Registrar/ }).click()
+  await expect(toast(page, 'Recebimento registrado.')).toBeVisible()
+
+  // DRE: 9.000 em janeiro (competência)
+  await page.goto('/empresa/dre?inicio=2025-01&fim=2025-03')
+  const dre = page.getByRole('table', { name: 'DRE por mês' })
+  await expect(dre).toContainText('R$ 9.000,00')
+  expect((await rowCells(dre.getByRole('row', { name: 'Receita bruta', exact: false }).first())).slice(0, 5)).toEqual([
+    'Receita bruta', 'R$ 9.000,00', '—', '—', 'R$ 9.000,00',
+  ])
+
+  // Fluxo realizado: só a parcela recebida; projetado: uma parcela por mês
+  await page.goto('/empresa/fluxo-caixa?inicio=2025-01&fim=2025-03')
+  const f = page.getByRole('table', { name: 'Fluxo de caixa mensal' })
+  await expect(f.getByRole('row', { name: /Janeiro de 2025/ })).toContainText('R$ 3.000,00')
+  expect((await rowCells(f.getByRole('row', { name: /Fevereiro de 2025/ }))).slice(0, 2)).toEqual(['Fevereiro de 2025', 'R$ 0,00'])
+  await page.getByRole('radio', { name: 'Projetado' }).click()
+  await expect(f.getByRole('row', { name: /Março de 2025/ })).toContainText('R$ 3.000,00')
+  await expect(f.locator('tfoot')).toContainText('R$ 9.000,00')
+})
+
+test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato', async ({ page }) => {
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/cliente')
+  await page.getByRole('button', { name: 'Novo cliente' }).first().click()
+  const d = dialog(page, 'Novo cliente')
+  await d.getByRole('combobox', { name: /Nome do cliente/ }).fill('lua')
+  const opt = d.getByRole('option', { name: /Luana Martins/ })
+  await expect(opt).toContainText('cliente cadastrado')
+  await opt.click()
+  await expect(d.getByRole('combobox', { name: /Nome do cliente/ })).toHaveValue('Luana Martins')
+  await expect(d.getByLabel('Telefone')).toHaveValue('(21) 99888-7766')
+  await expect(d.getByText('Cliente já existe — contato copiado de “Casa Luana”.')).toBeVisible()
+  await d.getByLabel('Obra', { exact: true }).fill('Reforma Luana')
+  await d.getByRole('button', { name: 'Cadastrar cliente' }).click()
+  await expect(toast(page, 'Cliente cadastrado.')).toBeVisible()
+})

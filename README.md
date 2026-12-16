@@ -53,7 +53,7 @@ vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` �
 > [Atualizando para a Versão 2](#atualizando-para-a-versão-2).
 
 **Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
-cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 7 migrations juntas,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 8 migrations juntas,
 já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 
 **Opção A2 — pelo painel, arquivo por arquivo:**
@@ -61,7 +61,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
    **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
    "Success. No rows returned".
-3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006` e `0007`, nessa ordem.
+3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006`, `0007` e `0008`, nessa ordem.
 4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
    respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
    esperado — cada arquivo só roda uma vez).
@@ -70,7 +70,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 ```bash
 npx supabase login
 npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
-npx supabase db push                              # aplica 0001..0007 em ordem
+npx supabase db push                              # aplica 0001..0008 em ordem
 ```
 
 Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
@@ -179,6 +179,20 @@ Em **Authentication**:
 | "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
 | Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
 | Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Atualização "Parcelas no Contas a Receber" (dez/2026)
+
+- **Parcelas:** ao criar uma conta a receber, informe o número de **Parcelas**, o **Valor total** e o **1º vencimento**.
+  - O sistema cria uma conta por parcela, com vencimentos mensais e a descrição "… (1/3)".
+  - Todas as parcelas guardam a **mesma competência**. Assim, o valor total do projeto entra na **DRE** no mês de competência.
+  - Cada parcela entra no **Fluxo de Caixa** quando vence (projetado) ou quando é recebida (realizado).
+- Novas subcategorias de receita: **Serviços › Projeto** e **Serviços › Vistoria**.
+- O campo **Cliente** do Contas a Receber não mostra mais fornecedores e prestadores de serviço. Ele sugere os clientes das obras e os nomes já usados.
+- O **centro de custo** saiu do Contas a Receber (formulário, filtro e coluna).
+- **Caixa da Obra → Novo cliente:** ao digitar o nome, aparecem os clientes que já existem no sistema. Ao escolher um, o CPF/CNPJ, o telefone e o e-mail são copiados.
+
+Quem já tem a atualização "Plano de contas" roda **uma vez** [`supabase/atualizar_parcelas_receber.sql`](supabase/atualizar_parcelas_receber.sql)
+no SQL Editor (cole tudo → Run).
 
 ## Atualização "Plano de contas" (dez/2026)
 

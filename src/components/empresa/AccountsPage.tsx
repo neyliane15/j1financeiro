@@ -233,7 +233,8 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const pluralCount = (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`
   // unidade específica selecionada: a coluna seria redundante
   const showUnit = bu.hasUnits && !bu.selectedId
-  const colCount = showUnit ? 9 : 8
+  const showCostCenter = kind === 'pagar'
+  const colCount = (showUnit ? 9 : 8) - (showCostCenter ? 0 : 1)
 
   return (
     <div className="space-y-5">
@@ -309,13 +310,15 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
             ))}
             {partyFilter && !partyOptions.includes(partyFilter) && <option value={partyFilter}>{partyFilter}</option>}
           </Select>
-          <CostCenterSelect
-            label={null}
-            aria-label="Filtrar por centro de custo"
-            value={costCenterFilter}
-            allowEmptyLabel="Centros de custo"
-            onChange={(id) => setCostCenterFilter(id)}
-          />
+          {kind === 'pagar' && (
+            <CostCenterSelect
+              label={null}
+              aria-label="Filtrar por centro de custo"
+              value={costCenterFilter}
+              allowEmptyLabel="Centros de custo"
+              onChange={(id) => setCostCenterFilter(id)}
+            />
+          )}
           <Select
             aria-label="Filtrar por categoria"
             value={categoryFilter}
@@ -364,7 +367,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                 <TH>Descrição</TH>
                 <TH>{cfg.partyLabel}</TH>
                 {showUnit && <TH>Unidade</TH>}
-                <TH>Centro de custo / Obra</TH>
+                {showCostCenter && <TH>Centro de custo / Obra</TH>}
                 <TH>Categoria</TH>
                 <TH align="right">Valor</TH>
                 <TH align="center">Status</TH>
@@ -403,6 +406,11 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                       </TD>
                       <TD className="min-w-[160px]">
                         <p className="font-medium text-fg">{r.description}</p>
+                        {r.installment_count && r.installment_count > 1 && (
+                          <p className="text-xs text-brand" data-testid="parcela-info">
+                            Parcela {r.installment_number}/{r.installment_count}
+                          </p>
+                        )}
                         {(() => {
                           const bank = r.bank_account_id ? bankLabel(banks.byId.get(r.bank_account_id)) : ''
                           const pay = [r.payment_method, bank].filter(Boolean).join(' · ')
@@ -438,6 +446,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                           <UnitName id={r.business_unit_id} />
                         </TD>
                       )}
+                      {showCostCenter && (
                       <TD className="max-w-[160px]">
                         {cc ? (
                           <span className="inline-flex max-w-full items-center gap-1.5 text-[13px]" title={cc.name}>
@@ -447,12 +456,13 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                             />
                             <span className="truncate">{cc.name}</span>
                           </span>
-                        ) : kind === 'pagar' && obra ? (
+                        ) : obra ? (
                           <span className="text-[13px]">Obra: {obra}</span>
                         ) : (
                           <span className="text-muted">—</span>
                         )}
                       </TD>
+                      )}
                       <TD className="whitespace-nowrap">
                         {(categories.tree.rootOf(r.category_id)?.name ?? r.category_name) || (
                           <span className="text-muted">Sem categoria</span>
@@ -556,6 +566,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           row={editing === 'new' ? null : editing}
           categories={categories.data}
           clients={clients.data ?? []}
+          partySuggestions={partyOptions}
           subcategorySuggestions={[...new Set([...rows.map((r) => r.subcategory ?? '').filter(Boolean), ...DEFAULT_SUBCATEGORIES])]}
           onClose={() => setEditing(null)}
         />
@@ -685,7 +696,27 @@ interface FormState {
   bank_account_id: string
 }
 
-type FormErrors = Partial<Record<keyof FormState, string>>
+type FormErrors = Partial<Record<keyof FormState | 'installments', string>>
+
+/** Mesmo dia nos meses seguintes (dia 31 vira o último dia do mês). */
+export function addMonthsISO(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const total = y * 12 + (m - 1) + months
+  const ny = Math.floor(total / 12)
+  const nm = (total % 12) + 1
+  const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate()
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`
+}
+
+/** Divide o total em N parcelas mensais (a última absorve os centavos). */
+export function installmentPlan(total: number, n: number, firstDue: string) {
+  const cents = Math.round(total * 100)
+  const base = Math.floor(cents / n)
+  return Array.from({ length: n }, (_, i) => ({
+    due_date: addMonthsISO(firstDue, i),
+    amount: (i === n - 1 ? cents - base * (n - 1) : base) / 100,
+  }))
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -695,6 +726,7 @@ export function AccountFormModal({
   categories,
   clients,
   subcategorySuggestions = DEFAULT_SUBCATEGORIES,
+  partySuggestions = [],
   initial,
   onClose,
   onSaved,
@@ -704,6 +736,8 @@ export function AccountFormModal({
   categories: Category[]
   clients: Pick<Client, 'id' | 'name' | 'active'>[]
   subcategorySuggestions?: string[]
+  /** nomes já usados (Contas a Receber: clientes das obras e clientes anteriores) */
+  partySuggestions?: string[]
   /** valores iniciais para um novo lançamento (ex.: criado a partir de uma linha do extrato) */
   initial?: Partial<FormState> & { settled_date?: string; settled_amount?: number }
   onClose: () => void
@@ -737,6 +771,27 @@ export function AccountFormModal({
   const unitRequired = bu.hasUnits
   const hasSubcategory = SUBCATEGORY_ON_ACCOUNTS
   const bankField = useBankField(kind, form.payment_method)
+  // parcelas: só em nova conta a receber (não vinda do extrato)
+  const allowInstallments = kind === 'receber' && !row && !initial?.settled_date
+  const [installments, setInstallments] = useState('1')
+  const nInst = allowInstallments ? Math.trunc(Number(installments)) : 1
+  const plan = useMemo(
+    () =>
+      nInst > 1 && form.amount && form.amount > 0 && DATE_RE.test(form.due_date)
+        ? installmentPlan(form.amount, nInst, form.due_date)
+        : [],
+    [nInst, form.amount, form.due_date],
+  )
+  // Contas a Receber: o cliente vem das obras/clientes já lançados (não de fornecedores/prestadores)
+  const customerSuggestions = useMemo(
+    () =>
+      kind === 'receber'
+        ? [...new Set([...clients.filter((c) => c.active).map((c) => c.name), ...partySuggestions])].sort((a, b) =>
+            a.localeCompare(b, 'pt-BR'),
+          )
+        : undefined,
+    [kind, clients, partySuggestions],
+  )
 
   const companyId = useActiveCompanyId()
   const mut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
@@ -752,6 +807,24 @@ export function AccountFormModal({
     return created.id
   }, FINANCE_KEYS)
 
+  // parcelas: N contas com a mesma competência (DRE = total no mês) e vencimentos mensais (fluxo de caixa)
+  const instMut = useInvalidatingMutation(async (payload: Record<string, unknown>) => {
+    if (!companyId) throw new Error('Nenhuma empresa selecionada.')
+    const group = crypto.randomUUID()
+    const base = String(payload.description)
+    const rowsToInsert = plan.map((p, i) => ({
+      ...payload,
+      company_id: companyId,
+      description: `${base} (${i + 1}/${plan.length})`,
+      amount: p.amount,
+      due_date: p.due_date,
+      installment_group: group,
+      installment_number: i + 1,
+      installment_count: plan.length,
+    }))
+    unwrap(await supabase.from(cfg.table).insert(rowsToInsert))
+  }, FINANCE_KEYS)
+
   function validate(): FormErrors {
     const e: FormErrors = {}
     if (!form.description.trim()) e.description = 'Informe a descrição.'
@@ -760,6 +833,8 @@ export function AccountFormModal({
     else if (form.amount > 999_999_999_999) e.amount = 'Valor muito alto.'
     if (!DATE_RE.test(form.competence_date)) e.competence_date = 'Informe a data de competência.'
     if (!DATE_RE.test(form.due_date)) e.due_date = 'Informe a data de vencimento.'
+    if (allowInstallments && !(Number.isInteger(Number(installments)) && nInst >= 1 && nInst <= 120))
+      e.installments = 'Informe de 1 a 120 parcelas.'
     if (unitRequired && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade.'
     if (bankField.required && !form.bank_account_id) e.bank_account_id = bankField.message
     return e
@@ -781,9 +856,10 @@ export function AccountFormModal({
       payment_method: form.payment_method || null,
       notes: form.notes.trim() || null,
       business_unit_id: form.business_unit_id || null,
-      cost_center_id: form.cost_center_id || null,
       bank_account_id: form.bank_account_id || null,
     }
+    // Contas a Receber não usa centro de custo (mantém o que já existia em lançamentos antigos)
+    if (kind === 'pagar') payload.cost_center_id = form.cost_center_id || null
     // subcategoria: coluna opcional (só existe se o banco tiver a coluna)
     if (hasSubcategory) payload.subcategory = form.subcategory.trim() || null
     if (cfg.withClient) payload.client_id = form.client_id || null
@@ -792,6 +868,12 @@ export function AccountFormModal({
       payload[cfg.settledAmountField] = initial.settled_amount ?? form.amount
     }
     try {
+      if (plan.length > 1) {
+        await instMut.mutateAsync(payload)
+        toast.success(`${plan.length} parcelas criadas.`)
+        onClose()
+        return
+      }
       const id = await mut.mutateAsync(payload)
       await onSaved?.(id)
       toast.success(row ? 'Lançamento atualizado.' : 'Lançamento criado.')
@@ -807,7 +889,7 @@ export function AccountFormModal({
   return (
     <Modal
       open
-      onClose={mut.isPending ? () => {} : onClose}
+      onClose={mut.isPending || instMut.isPending ? () => {} : onClose}
       title={row ? `Editar ${cfg.entity}` : cfg.newLabel}
       size="lg"
       footer={
@@ -815,7 +897,7 @@ export function AccountFormModal({
           <Button variant="ghost" onClick={onClose} disabled={mut.isPending}>
             Cancelar
           </Button>
-          <Button type="submit" form={formId} loading={mut.isPending}>
+          <Button type="submit" form={formId} loading={mut.isPending || instMut.isPending}>
             {row ? 'Salvar alterações' : 'Cadastrar'}
           </Button>
         </>
@@ -838,6 +920,8 @@ export function AccountFormModal({
           partyId={form.party_id}
           onChange={({ text, partyId }) => setForm((f) => ({ ...f, party: text, party_id: partyId }))}
           placeholder={kind === 'pagar' ? 'Ex.: Loja de materiais' : 'Ex.: Nome do cliente'}
+          types={kind === 'receber' ? [] : undefined}
+          freeSuggestions={customerSuggestions}
         />
         <BusinessUnitSelect
           value={form.business_unit_id}
@@ -855,14 +939,16 @@ export function AccountFormModal({
               : undefined
           }
         />
-        <CostCenterSelect
-          value={form.cost_center_id}
-          hint={kind === 'pagar' ? 'Obras: custo da empresa alocado na obra (não abate o caixa da obra).' : undefined}
-          onChange={(id, cc) => {
-            set('cost_center_id', id)
-            if (cc?.business_unit_id && !form.business_unit_id) set('business_unit_id', cc.business_unit_id)
-          }}
-        />
+        {kind === 'pagar' && (
+          <CostCenterSelect
+            value={form.cost_center_id}
+            hint="Obras: custo da empresa alocado na obra (não abate o caixa da obra)."
+            onChange={(id, cc) => {
+              set('cost_center_id', id)
+              if (cc?.business_unit_id && !form.business_unit_id) set('business_unit_id', cc.business_unit_id)
+            }}
+          />
+        )}
         {cfg.withClient && (
           <Select
             label="Vincular a cliente / obra"
@@ -881,15 +967,31 @@ export function AccountFormModal({
           />
         )}
         <CurrencyInput
-          label="Valor"
+          label={nInst > 1 ? 'Valor total' : 'Valor'}
           required
           value={form.amount}
           error={errors.amount}
           onValueChange={(v) => set('amount', v)}
         />
+        {allowInstallments && (
+          <Input
+            type="number"
+            label="Parcelas"
+            min={1}
+            max={120}
+            step={1}
+            value={installments}
+            error={errors.installments}
+            hint="O valor total entra na DRE no mês da competência; cada parcela entra no fluxo de caixa."
+            onChange={(e) => {
+              setInstallments(e.target.value)
+              setErrors((x) => ({ ...x, installments: undefined }))
+            }}
+          />
+        )}
         <Input
           type="date"
-          label="Vencimento"
+          label={nInst > 1 ? '1º vencimento' : 'Vencimento'}
           required
           value={form.due_date}
           error={errors.due_date}
@@ -927,6 +1029,23 @@ export function AccountFormModal({
           value={form.bank_account_id}
           onChange={(id) => set('bank_account_id', id)}
         />
+        {plan.length > 1 && (
+          <div className="rounded-sub bg-subtle px-4 py-3 sm:col-span-2" aria-label="Parcelas" role="group">
+            <p className="mb-2 text-sm text-muted">
+              {plan.length}× · competência {formatDate(form.competence_date)} (DRE: {formatBRL(form.amount ?? 0)})
+            </p>
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] tabular-nums sm:grid-cols-2" data-testid="plano-parcelas">
+              {plan.map((p, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span className="text-muted">
+                    {i + 1}/{plan.length} · {formatDate(p.due_date)}
+                  </span>
+                  <span>{formatBRL(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Textarea
           label="Observações"
           containerClassName="sm:col-span-2"

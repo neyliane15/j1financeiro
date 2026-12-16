@@ -22,7 +22,7 @@ begin
     from public.categories c join public.categories p on p.id = c.parent_id
    where c.company_id = '70000000-0000-0000-0000-00000000000a' and p.name = 'Pessoal';
   assert v_txt = '5.1 Salário, 5.2 13º Terceiro, 5.3 Ajuda de Custo, 5.4 FGTS, 5.5 INSS, 5.6 Rescisão', format('pessoal: %s', v_txt);
-  assert (select count(*) from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and parent_id is not null) = 25;
+  assert (select count(*) from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and parent_id is not null and type = 'despesa') = 25;
   assert (select dre_group from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and code = '4.2') = 'deducoes';
   assert (select dre_group from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and code = '4.1') = 'despesas_financeiras';
   assert (select dre_group from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and code = '8.3') = 'despesas_operacionais';
@@ -107,7 +107,7 @@ begin
            where a.description = 'Folha antiga') = '5.1 Salário';
   -- idempotente
   perform public.apply_category_plan('70000000-0000-0000-0000-00000000000a');
-  assert (select count(*) from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and parent_id is not null) = 26;
+  assert (select count(*) from public.categories where company_id = '70000000-0000-0000-0000-00000000000a' and parent_id is not null and type = 'despesa') = 26;
 end $$;
 
 \echo '07_plano_de_contas_test: OK'
