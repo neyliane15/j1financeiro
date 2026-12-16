@@ -29,6 +29,26 @@ export const DEFAULT_SUBCATEGORIES = [
   'SUPERVISÃO DE OBRA',
 ]
 
+/** Subcategorias dos itens comprados (Orçamento): as de cima + as etapas de obra, em ordem alfabética. */
+export const BUDGET_SUBCATEGORIES = [
+  ...DEFAULT_SUBCATEGORIES,
+  'REVESTIMENTO',
+  'LOUÇAS E METAIS',
+  'LAMINAÇÃO',
+  'IMPLANTAÇÃO',
+  'HIDRO SANITÁRIOS',
+  'GÁS',
+  'ELÉTRICA',
+  'FORROS E REBAIXAMENTOS',
+  'PINTURA',
+  'VIDRAÇARIA E ESQUADRIAS',
+  'MARMORARIA',
+  'IMPERMEABILIZAÇÃO',
+  'SERVIÇOS DIVERSOS',
+]
+  .filter((v, i, a) => a.indexOf(v) === i)
+  .sort((x, y) => x.localeCompare(y, 'pt-BR'))
+
 export const PAYMENT_METHODS = ['PIX', 'Boleto', 'Transferência', 'Débito em conta', 'Dinheiro', 'Cartão', 'Cheque']
 
 export type PlanilhaField =

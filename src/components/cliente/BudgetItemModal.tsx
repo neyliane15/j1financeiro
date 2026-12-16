@@ -13,7 +13,7 @@ import { todayISO } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import type { BudgetItem, BudgetStatus, ClientView } from '@/lib/types'
 import { DEFAULT_CASH_CATEGORIES, mergeSuggestions } from './CashEntryModal'
-import { DEFAULT_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
+import { BUDGET_SUBCATEGORIES, PAYMENT_METHODS } from './planilha'
 import { BankAccountSelect, useBankAccounts } from '@/components/empresa/lookups'
 import { isBankDebit, needsBank } from '@/lib/payment'
 import { useInvalidateCliente } from './queries'
@@ -99,7 +99,7 @@ export function BudgetItemModal({ open, onClose, client, item, categories, suppl
   const total = form.amount !== null ? round2(form.amount) : 0
 
   const catSuggestions = mergeSuggestions(DEFAULT_BUDGET_CATEGORIES, categories)
-  const subSuggestions = mergeSuggestions(DEFAULT_SUBCATEGORIES, subcategories)
+  const subSuggestions = mergeSuggestions(BUDGET_SUBCATEGORIES, subcategories)
   const payOptions = mergeSuggestions(PAYMENT_METHODS, [form.payment_method])
   const bankAccounts = useBankAccounts()
   // banco pedido para toda forma de pagamento (menos dinheiro); obrigatório se a empresa tem contas

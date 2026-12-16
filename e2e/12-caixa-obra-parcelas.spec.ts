@@ -101,3 +101,18 @@ test('entrada à vista (1 parcela) entra direto no caixa', async ({ page }) => {
   const { data } = await api.from('client_cash_entries').select('type').eq('description', 'Sinal').single()
   expect(data!.type).toBe('entrada')
 })
+
+test('Orçamento: subcategorias dos comprados com as etapas de obra, em ordem alfabética', async ({ page }) => {
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto(`/cliente/${clientId}/orcamento`)
+  await page.getByRole('button', { name: 'Novo item' }).first().click()
+  const d = dialog(page, 'Novo item do orçamento')
+  const listId = await d.getByLabel('Sub-categoria').getAttribute('list')
+  const got = await d.locator(`datalist[id="${listId}"] option`).evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
+  expect(got).toEqual([
+    'ACABAMENTO', 'ADM DE OBRA', 'BRUTO', 'CAIXA', 'DIVERSOS', 'ELÉTRICA', 'FERRO', 'FORROS E REBAIXAMENTOS', 'GÁS',
+    'HIDRÁULICA', 'HIDRO SANITÁRIOS', 'IMPERMEABILIZAÇÃO', 'IMPLANTAÇÃO', 'LAMINAÇÃO', 'LEGALIZAÇÃO', 'LOUÇAS E METAIS',
+    'MADEIRA', 'MÃO DE OBRA', 'MARMORARIA', 'PINTURA', 'REVESTIMENTO', 'SERVIÇOS DIVERSOS', 'SUPERVISÃO DE OBRA',
+    'VIDRAÇARIA E ESQUADRIAS',
+  ])
+})
