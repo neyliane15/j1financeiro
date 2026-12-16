@@ -28,6 +28,13 @@ test('Contas a Receber: Projeto/Vistoria, sem centro de custo e cliente sem forn
   await page.getByRole('button', { name: 'Nova conta a receber' }).first().click()
   const d = dialog(page, 'Nova conta a receber')
   await expect(d.getByLabel('Centro de custo')).toHaveCount(0)
+  // sem categoria escolhida: a subcategoria já lista Projeto/Vistoria e escolher uma define a categoria
+  await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
+  await expect(d.getByLabel('Subcategoria').locator('option', { hasText: 'FERRO' })).toHaveCount(0)
+  await d.getByLabel('Subcategoria').selectOption({ label: 'Vistoria' })
+  await expect(d.getByLabel('Categoria', { exact: true }).locator('option:checked')).toHaveText('Serviços')
+  await expect(d.getByLabel('Subcategoria').locator('option:checked')).toHaveText('Vistoria')
+  await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Sem categoria' })
   await d.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Serviços' })
   await expect(d.getByLabel('Subcategoria').locator('option')).toContainText(['Projeto', 'Vistoria'])
 

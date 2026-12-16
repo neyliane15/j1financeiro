@@ -212,12 +212,13 @@ test('importa OFX e CSV sem duplicar, concilia, desfaz, cria lançamento, ignora
   await expect(tx.getByLabel('Valor')).toHaveValue('45,90')
   await expect(tx.getByRole('button', { name: 'Entrada' })).toBeDisabled()
   await tx.getByRole('combobox', { name: 'Fornecedor' }).fill('Banco Itaú S.A.')
-  await tx.getByLabel('Subcategoria').fill('TARIFAS')
+  await tx.getByLabel('Subcategoria').selectOption({ label: 'Tarifas Bancárias' })
+  await expect(tx.getByLabel('Categoria', { exact: true })).toHaveValue(/.+/)
   await tx.getByRole('button', { name: 'Cadastrar' }).click()
   await expect(toast(page, 'Lançamento criado.')).toBeVisible()
   await expect(lineRow(page, 'TARIFA PACOTE')).toHaveCount(0)
   const t = await api.from('cash_transactions').select('type,amount,supplier,subcategory,bank_account_id,transaction_date').single()
-  expect(t.data).toEqual({ type: 'saida', amount: 45.9, supplier: 'Banco Itaú S.A.', subcategory: 'TARIFAS', bank_account_id: bankA, transaction_date: d(-2) })
+  expect(t.data).toEqual({ type: 'saida', amount: 45.9, supplier: 'Banco Itaú S.A.', subcategory: 'Tarifas Bancárias', bank_account_id: bankA, transaction_date: d(-2) })
 
   // ---------- ignorar ----------
   await lineRow(page, 'PIX NAO IDENTIFICADO').getByRole('button', { name: 'Ignorar' }).click()

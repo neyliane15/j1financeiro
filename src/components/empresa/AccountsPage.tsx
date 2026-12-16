@@ -567,7 +567,13 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           categories={categories.data}
           clients={clients.data ?? []}
           partySuggestions={partyOptions}
-          subcategorySuggestions={[...new Set([...rows.map((r) => r.subcategory ?? '').filter(Boolean), ...DEFAULT_SUBCATEGORIES])]}
+          subcategorySuggestions={[
+            ...new Set([
+              ...rows.map((r) => r.subcategory ?? '').filter(Boolean),
+              // subcategorias de obra (CAIXA, FERRO...) só fazem sentido em despesas
+              ...(kind === 'pagar' ? DEFAULT_SUBCATEGORIES : []),
+            ]),
+          ]}
           onClose={() => setEditing(null)}
         />
       )}

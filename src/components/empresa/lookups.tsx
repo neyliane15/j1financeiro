@@ -297,6 +297,26 @@ export function CategoryPicker({
           placeholder="Selecione a subcategoria"
           options={group.children.map((c) => ({ value: c.id, label: c.name }))}
         />
+      ) : !group && tree.groups.some((g) => g.children.length > 0) ? (
+        // sem categoria escolhida: lista todas as subcategorias; escolher uma define a categoria
+        <Select
+          label="Subcategoria"
+          value=""
+          onChange={(e) => e.target.value && onChange(e.target.value)}
+          placeholder="Selecione a subcategoria"
+        >
+          {tree.groups
+            .filter((g) => g.children.length > 0)
+            .map((g) => (
+              <optgroup key={g.category.id} label={g.category.name}>
+                {g.children.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+        </Select>
       ) : freeSubcategory ? (
         <SubcategoryInput
           value={freeSubcategory.value}
