@@ -27,7 +27,6 @@ import {
   Textarea,
   cn,
   useToast,
-  StarRating,
 } from '@/components/ui'
 import { supabase } from '@/lib/supabase'
 import { formatBRL, formatDate, parseISODate, todayISO } from '@/lib/format'
@@ -48,6 +47,7 @@ import {
   UnitName,
   useBankAccounts,
   useCostCenters,
+  PartyStars,
   useParties,
 } from './lookups'
 import { addDaysISO, atrasoLabel, dueInfo } from './due'
@@ -491,9 +491,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
                         ) : (
                           <span className="text-muted">—</span>
                         )}
-                        {kind === 'pagar' && linkedParty?.rating ? (
-                          <StarRating value={linkedParty.rating} size={12} label={`Avaliação de ${linkedParty.name}`} />
-                        ) : null}
+                        {kind === 'pagar' && <PartyStars partyId={r.party_id} name={partyLabel(r)} />}
                         {kind === 'receber' && obra && <p className="text-xs text-muted">Obra: {obra}</p>}
                       </TD>
                       {showUnit && (

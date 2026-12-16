@@ -118,14 +118,14 @@ test.describe.serial('Relatórios da empresa', () => {
     expect(await line('= Receita líquida')).toEqual(['= Receita líquida', 'R$ 9.200,00', 'R$ 5.000,00', 'R$ 700,00', 'R$ 14.900,00'])
     expect(await line('(−) Custos')).toEqual(['(−) Custos', '-R$ 3.000,00', '—', '—', '-R$ 3.000,00'])
     expect(await line('= Lucro bruto')).toEqual(['= Lucro bruto', 'R$ 6.200,00', 'R$ 5.000,00', 'R$ 700,00', 'R$ 11.900,00'])
-    expect(await line('(−) Despesas operacionais')).toEqual(['(−) Despesas operacionais', '—', '-R$ 1.500,00', '-R$ 250,00', '-R$ 1.750,00'])
+    expect(await line('(−) Despesas')).toEqual(['(−) Despesas', '—', '-R$ 1.500,00', '-R$ 250,00', '-R$ 1.750,00'])
     expect(await line('= Resultado operacional')).toEqual(['= Resultado operacional', 'R$ 6.200,00', 'R$ 3.500,00', 'R$ 450,00', 'R$ 10.150,00'])
     expect(await line('(+/−) Resultado financeiro')).toEqual(['(+/−) Resultado financeiro', '—', '-R$ 100,00', 'R$ 2.000,00', 'R$ 1.900,00'])
     expect(await line('(−) Impostos')).toEqual(['(−) Impostos', '—', '—', '-R$ 600,00', '-R$ 600,00'])
     expect(await line('= Resultado líquido')).toEqual(['= Resultado líquido', 'R$ 6.200,00', 'R$ 3.400,00', 'R$ 1.850,00', 'R$ 11.450,00'])
 
     // detalhamento por categoria
-    await t.getByRole('button', { name: '(−) Despesas operacionais' }).click()
+    await t.getByRole('button', { name: '(−) Despesas' }).click()
     expect((await rowCells(t.getByRole('row', { name: /^Cto/ }))).slice(0, 5)).toEqual(['Cto', '—', '-R$ 1.500,00', '—', '-R$ 1.500,00'])
     await t.getByRole('button', { name: 'Cto' }).click()
     expect((await rowCells(t.getByRole('row', { name: /^Aluguel/ }))).slice(0, 5)).toEqual(['Aluguel', '—', '-R$ 1.500,00', '—', '-R$ 1.500,00'])

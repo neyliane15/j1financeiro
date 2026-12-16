@@ -67,7 +67,7 @@ test('Fluxo de Caixa por categoria e DRE com subcategorias', async ({ page }) =>
   await page.goto('/empresa/dre?inicio=2025-05&fim=2025-05')
   const dre = page.getByRole('table', { name: 'DRE por mês' })
   await expect(dre).toContainText('R$ 1.000,00')
-  await dre.getByRole('button', { name: '(−) Despesas operacionais' }).click()
+  await dre.getByRole('button', { name: '(−) Despesas' }).click()
   await dre.getByRole('button', { name: 'Pessoal' }).click()
   await expect(dre.getByRole('row', { name: /^Salário/ })).toContainText('-R$ 800,00')
 })
@@ -83,7 +83,7 @@ test('Configurações → Categorias: nova subcategoria aparece no lançamento',
   await d.getByRole('button', { name: 'Salvar' }).click()
   await expect(toast(page, 'Subcategoria criada.')).toBeVisible()
   await t.getByRole('button', { name: /Operacionais/ }).first().click()
-  await expect(t.getByRole('row', { name: /Dedetização/ })).toContainText('Despesas operacionais')
+  await expect(t.getByRole('row', { name: /Dedetização/ })).toContainText('Despesas')
 
   await page.goto('/empresa/contas-pagar')
   await page.getByRole('button', { name: 'Nova conta a pagar' }).first().click()

@@ -34,7 +34,7 @@ export const DRE_GROUP_LABEL: Record<DreGroup, string> = {
   receita_bruta: 'Receita bruta',
   deducoes: 'Deduções',
   custos: 'Custos',
-  despesas_operacionais: 'Despesas operacionais',
+  despesas_operacionais: 'Despesas',
   receitas_financeiras: 'Receitas financeiras',
   despesas_financeiras: 'Despesas financeiras',
   impostos: 'Impostos (IRPJ/CSLL)',

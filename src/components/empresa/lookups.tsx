@@ -1,4 +1,8 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { StarRating } from '@/components/ui/StarRating'
+import { useToast } from '@/components/ui/Toast'
+import { getErrorMessage, supabase } from '@/lib/supabase'
 import { Field, controlClass } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { cn } from '@/components/ui/cn'
@@ -333,5 +337,48 @@ export function CategoryFilterOptions({ categories }: { categories: Category[] }
         ),
       )}
     </>
+  )
+}
+
+const normName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+
+/**
+ * Estrelas do fornecedor numa linha de lista (Contas a Pagar, Orçamento):
+ * acha o cadastro pelo vínculo ou pelo nome e deixa avaliar ali mesmo.
+ */
+export function PartyStars({ partyId, name }: { partyId?: string | null; name?: string | null }) {
+  const parties = useParties()
+  const toast = useToast()
+  const qc = useQueryClient()
+  const [saving, setSaving] = useState(false)
+  const party = useMemo(() => {
+    if (partyId) {
+      const p = parties.byId.get(partyId)
+      if (p) return p
+    }
+    const n = normName(name ?? '')
+    return n ? parties.all.find((p) => normName(p.name) === n) : undefined
+  }, [partyId, name, parties.byId, parties.all])
+  if (!party) return null
+  async function rate(v: number | null) {
+    if (!party || saving) return
+    setSaving(true)
+    const { error } = await supabase.from('parties').update({ rating: v }).eq('id', party.id)
+    setSaving(false)
+    if (error) {
+      toast.error(
+        /rating/.test(error.message)
+          ? 'Rode no Supabase o SQL atualizar_avaliacao_fornecedores.sql para salvar as estrelas.'
+          : getErrorMessage(error),
+      )
+      return
+    }
+    await qc.invalidateQueries({ queryKey: ['cadastros'] })
+    toast.success(v ? `"${party.name}" avaliado com ${v} estrela${v > 1 ? 's' : ''}.` : `Avaliação de "${party.name}" removida.`)
+  }
+  return (
+    <span className="mt-0.5 block">
+      <StarRating value={party.rating} size={13} label={`Avaliação de ${party.name}`} onChange={(v) => void rate(v)} />
+    </span>
   )
 }

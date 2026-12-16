@@ -36,7 +36,7 @@ import { useClientRoute } from '@/components/cliente/useClientRoute'
 import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
 import { matchesSearch, pct } from '@/components/cliente/utils'
 import { PaymentCell } from '@/components/cliente/PaymentCell'
-import { useBankAccounts } from '@/components/empresa/lookups'
+import { PartyStars, useBankAccounts } from '@/components/empresa/lookups'
 import { bankLabel } from '@/lib/payment'
 import { formatBRL, formatDate, formatPercent } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
@@ -487,7 +487,7 @@ export default function Orcamento() {
                     <TD className="whitespace-nowrap">{i.subcategory || <span className="text-muted">—</span>}</TD>
                     <TD className="whitespace-nowrap">
                       {i.supplier ? (
-                        <span>
+                        <span className="block">
                           {i.supplier}
                           {i.party_id && (
                             <span
@@ -496,6 +496,7 @@ export default function Orcamento() {
                               aria-hidden="true"
                             />
                           )}
+                          <PartyStars partyId={i.party_id} name={i.supplier} />
                         </span>
                       ) : (
                         <span className="text-muted">—</span>

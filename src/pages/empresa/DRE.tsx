@@ -56,7 +56,7 @@ const LINES: DreLine[] = [
   { key: 'lb', label: '= Lucro bruto', kind: 'result', value: (s) => v(s, 'lucro_bruto') },
   {
     key: 'dop',
-    label: '(−) Despesas operacionais',
+    label: '(−) Despesas',
     kind: 'group',
     value: (s) => -v(s, 'despesas_operacionais'),
     groups: [{ group: 'despesas_operacionais', sign: -1 }],

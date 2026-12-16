@@ -123,3 +123,22 @@ test('Orçamento: filtro por categoria/subcategoria mostra o total só dos filtr
   await expect(page.getByTestId('total-filtrado')).toHaveCount(0)
   await expect(page.getByRole('row', { name: /Pintor/ })).toBeVisible()
 })
+
+test('estrelas clicáveis na coluna do fornecedor no Contas a Pagar e no Orçamento', async ({ page }) => {
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/empresa/contas-pagar?inicio=2025-03&fim=2025-03')
+  const t = page.getByRole('table', { name: 'Contas a Pagar' })
+  const stars = t.getByRole('row', { name: /Cimento/ }).getByRole('radiogroup', { name: 'Avaliação de Beta Cimentos' })
+  await stars.getByRole('radio', { name: '4 estrelas' }).click()
+  await expect(toast(page, '"Beta Cimentos" avaliado com 4 estrelas.')).toBeVisible()
+  await expect(stars.getByRole('radio', { name: '4 estrelas' })).toHaveAttribute('aria-checked', 'true')
+  // sem cadastro (Aluguel não tem fornecedor): sem estrelas
+  await expect(t.getByRole('row', { name: /Aluguel março/ }).getByRole('radiogroup')).toHaveCount(0)
+
+  const ins = await api.from('budget_items').insert({ client_id: clientId, description: 'Vergalhão 10mm', category: 'MATERIAL', supplier: 'Gama Ferragens', unit_price: 50, item_date: '2025-03-05' })
+  expect(ins.error).toBeNull()
+  await page.goto(`/cliente/${clientId}/orcamento`)
+  await expect(
+    page.getByRole('row', { name: /Vergalhão 10mm/ }).getByRole('radiogroup', { name: 'Avaliação de Gama Ferragens' }).getByRole('radio', { name: '5 estrelas' }),
+  ).toHaveAttribute('aria-checked', 'true')
+})
