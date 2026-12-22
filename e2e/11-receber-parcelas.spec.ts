@@ -66,11 +66,15 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await d.getByLabel(/^1º vencimento/).fill('2025-01-31')
   await d.getByLabel(/^Competência/).fill('2025-01-15')
   await expect(d.getByLabel(/^Valor total/)).toBeVisible()
-  await expect(d.getByTestId('plano-parcelas').locator('li')).toHaveText([
-    '1/3 · 31/01/2025R$ 3.000,00',
-    '2/3 · 28/02/2025R$ 3.000,00',
-    '3/3 · 31/03/2025R$ 3.000,00',
-  ])
+  const plano = d.getByTestId('plano-parcelas')
+  await expect(plano.locator('li')).toHaveText(['1/3R$ 3.000,00', '2/3R$ 3.000,00', '3/3R$ 3.000,00'])
+  // datas sugeridas mês a mês; o usuário escolhe a de cada parcela
+  await expect(plano.getByLabel('Vencimento da parcela 1')).toHaveValue('2025-01-31')
+  await expect(plano.getByLabel('Vencimento da parcela 2')).toHaveValue('2025-02-28')
+  await expect(plano.getByLabel('Vencimento da parcela 3')).toHaveValue('2025-03-31')
+  await plano.getByLabel('Vencimento da parcela 2').fill('2025-02-10')
+  await plano.getByLabel('Vencimento da parcela 3').fill('2025-03-20')
+  await expect(plano.getByLabel('Vencimento da parcela 2')).toHaveValue('2025-02-10')
   await page.screenshot({ path: 'docs/screenshots/22-parcelas-receber.png' })
   await d.getByRole('button', { name: 'Cadastrar' }).click()
   await expect(toast(page, '3 parcelas criadas.')).toBeVisible()
@@ -87,7 +91,7 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
     description: `Projeto residencial (${n}/3)`,
     amount: 3000,
     competence_date: '2025-01-15',
-    due_date: ['2025-01-31', '2025-02-28', '2025-03-31'][n - 1],
+    due_date: ['2025-01-31', '2025-02-10', '2025-03-20'][n - 1],
     installment_number: n,
     installment_count: 3,
     subcategory: 'PROJETO',
@@ -116,6 +120,13 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await page.getByRole('radio', { name: 'Projetado' }).click()
   await expect(f.getByRole('row', { name: /Março de 2025/ })).toContainText('R$ 3.000,00')
   await expect(f.locator('tfoot')).toContainText('R$ 9.000,00')
+
+  // Cadastros → Clientes: o saldo do cliente vem do Contas a Receber (em aberto; recebido de total)
+  await page.goto('/cadastros/clientes')
+  const saldo = page.getByRole('table', { name: 'Clientes' }).getByRole('row', { name: /Luana Martins/ }).getByTestId('saldo-receber')
+  await expect(saldo).toContainText('R$ 6.000,00')
+  await expect(saldo).toContainText('recebido R$ 3.000,00 de R$ 9.000,00')
+  await expect(saldo).toContainText('vencido R$ 6.000,00')
 })
 
 test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato', async ({ page }) => {

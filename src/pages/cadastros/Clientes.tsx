@@ -28,10 +28,11 @@ import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { isObra, useClients, useInvalidateCliente } from '@/components/cliente/queries'
 import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/cliente/status'
-import { matchesSearch } from '@/components/cliente/utils'
+import { matchesSearch, normalizeText } from '@/components/cliente/utils'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
 import { useBusinessUnits } from '@/components/cadastros/queries'
 import { formatBRL, formatDate } from '@/lib/format'
+import { useTable } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import {
   CLIENT_KIND_LABEL,
@@ -57,6 +58,38 @@ export default function CadastroClientes() {
   const [deleting, setDeleting] = useState<ClientView | null>(null)
   const [busy, setBusy] = useState(false)
   const [concluding, setConcluding] = useState<ClientView | null>(null)
+
+  // saldo do cliente = Contas a Receber (vinculado pelo cliente/obra ou pelo nome do cliente)
+  const receivables = useTable<{
+    client_id: string | null
+    customer: string | null
+    amount: number
+    received_date: string | null
+    received_amount: number | null
+    status: string
+  }>('accounts_receivable_view', {
+    key: ['accounts_receivable_view', 'por-cliente'],
+    select: 'client_id,customer,amount,received_date,received_amount,status',
+  })
+  const receberByClient = useMemo(() => {
+    const byName = new Map<string, string>()
+    for (const c of clients.data ?? []) if (!byName.has(normalizeText(c.name))) byName.set(normalizeText(c.name), c.id)
+    const m = new Map<string, { total: number; recebido: number; aberto: number; vencido: number }>()
+    for (const r of receivables.data ?? []) {
+      const id = r.client_id ?? byName.get(normalizeText(r.customer))
+      if (!id) continue
+      const cur = m.get(id) ?? { total: 0, recebido: 0, aberto: 0, vencido: 0 }
+      const amount = Number(r.amount)
+      cur.total += amount
+      if (r.received_date) cur.recebido += Number(r.received_amount ?? amount)
+      else {
+        cur.aberto += amount
+        if (r.status === 'vencido') cur.vencido += amount
+      }
+      m.set(id, cur)
+    }
+    return m
+  }, [receivables.data, clients.data])
 
   const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data])
   const all = useMemo(() => clients.data ?? [], [clients.data])
@@ -198,7 +231,9 @@ export default function CadastroClientes() {
                 <TH>Status</TH>
                 <TH>Unidade</TH>
                 <TH>Contato</TH>
-                <TH align="right">Saldo</TH>
+                <TH align="right" title="Saldo a receber no Contas a Receber">
+                  Saldo a receber
+                </TH>
                 <TH align="right">
                   <span className="sr-only">Ações</span>
                 </TH>
@@ -244,8 +279,24 @@ export default function CadastroClientes() {
                         {c.email && <span className="block text-muted">{c.email}</span>}
                         {!c.phone && !c.email && <span className="text-muted">—</span>}
                       </TD>
-                      <TD numeric className={cn('font-semibold', c.saldo < 0 ? 'text-negative' : 'text-fg')}>
-                        {obra ? formatBRL(c.saldo) : <span className="font-normal text-muted">—</span>}
+                      <TD numeric data-testid="saldo-receber">
+                        {(() => {
+                          const rc = receberByClient.get(c.id)
+                          if (!rc) return <span className="text-muted">—</span>
+                          return (
+                            <>
+                              <span className={cn('font-semibold', rc.vencido > 0 ? 'text-negative' : 'text-fg')}>
+                                {formatBRL(rc.aberto)}
+                              </span>
+                              <span className="block text-xs font-normal text-muted">
+                                recebido {formatBRL(rc.recebido)} de {formatBRL(rc.total)}
+                              </span>
+                              {rc.vencido > 0 && (
+                                <span className="block text-xs font-normal text-negative">vencido {formatBRL(rc.vencido)}</span>
+                              )}
+                            </>
+                          )
+                        })()}
                       </TD>
                       <TD align="right" className="whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">

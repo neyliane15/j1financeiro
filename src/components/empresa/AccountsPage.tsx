@@ -834,12 +834,16 @@ export function AccountFormModal({
   const allowInstallments = kind === 'receber' && !row && !initial?.settled_date
   const [installments, setInstallments] = useState('1')
   const nInst = allowInstallments ? Math.trunc(Number(installments)) : 1
+  // datas das parcelas: sugeridas mês a mês a partir do 1º vencimento, mas o usuário escolhe cada uma
+  const [dueOverrides, setDueOverrides] = useState<Record<number, string>>({})
   const plan = useMemo(
     () =>
       nInst > 1 && form.amount && form.amount > 0 && DATE_RE.test(form.due_date)
-        ? installmentPlan(form.amount, nInst, form.due_date)
+        ? installmentPlan(form.amount, nInst, form.due_date).map((p, i) =>
+            i > 0 && dueOverrides[i] !== undefined ? { ...p, due_date: dueOverrides[i] } : p,
+          )
         : [],
-    [nInst, form.amount, form.due_date],
+    [nInst, form.amount, form.due_date, dueOverrides],
   )
   // Contas a Receber: o cliente vem das obras/clientes já lançados (não de fornecedores/prestadores)
   const customerSuggestions = useMemo(
@@ -894,6 +898,7 @@ export function AccountFormModal({
     if (!DATE_RE.test(form.due_date)) e.due_date = 'Informe a data de vencimento.'
     if (allowInstallments && !(Number.isInteger(Number(installments)) && nInst >= 1 && nInst <= 120))
       e.installments = 'Informe de 1 a 120 parcelas.'
+    if (plan.some((p) => !DATE_RE.test(p.due_date))) e.installments = 'Informe a data de vencimento de todas as parcelas.'
     if (unitRequired && !form.business_unit_id) e.business_unit_id = 'Selecione a unidade.'
     if (bankField.required && !form.bank_account_id) e.bank_account_id = bankField.message
     return e
@@ -1053,6 +1058,7 @@ export function AccountFormModal({
             hint="O valor total entra na DRE no mês da competência; cada parcela entra no fluxo de caixa."
             onChange={(e) => {
               setInstallments(e.target.value)
+              setDueOverrides({})
               setErrors((x) => ({ ...x, installments: undefined }))
             }}
           />
@@ -1102,13 +1108,26 @@ export function AccountFormModal({
             <p className="mb-2 text-sm text-muted">
               {plan.length}× · competência {formatDate(form.competence_date)} (DRE: {formatBRL(form.amount ?? 0)})
             </p>
-            <ul className="grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] tabular-nums sm:grid-cols-2" data-testid="plano-parcelas">
+            <p className="mb-2 text-xs text-muted">Escolha a data de vencimento de cada parcela (sugestão: uma por mês).</p>
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-2 text-[13px] tabular-nums sm:grid-cols-2" data-testid="plano-parcelas">
               {plan.map((p, i) => (
-                <li key={i} className="flex justify-between gap-3">
-                  <span className="text-muted">
-                    {i + 1}/{plan.length} · {formatDate(p.due_date)}
+                <li key={i} className="flex items-center justify-between gap-3">
+                  <span className="w-12 shrink-0 text-muted">
+                    {i + 1}/{plan.length}
                   </span>
-                  <span>{formatBRL(p.amount)}</span>
+                  <input
+                    type="date"
+                    aria-label={`Vencimento da parcela ${i + 1}`}
+                    value={p.due_date}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (i === 0) set('due_date', v)
+                      else setDueOverrides((o) => ({ ...o, [i]: v }))
+                      setErrors((x) => ({ ...x, installments: undefined }))
+                    }}
+                    className="h-9 min-w-0 flex-1 rounded-field border border-edge bg-card px-3 text-[13px] text-fg focus:border-brand focus:outline-none [color-scheme:dark]"
+                  />
+                  <span className="shrink-0">{formatBRL(p.amount)}</span>
                 </li>
               ))}
             </ul>
