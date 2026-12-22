@@ -128,13 +128,19 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await expect(saldo).toContainText('R$ 6.000,00')
   await expect(saldo).toContainText('recebido R$ 3.000,00 de R$ 9.000,00')
   await expect(saldo).toContainText('vencido R$ 6.000,00')
-  // clicar no saldo abre o Contas a Receber do cliente com todas as parcelas
-  await saldo.getByRole('link', { name: 'R$ 6.000,00' }).click()
-  await expect(page).toHaveURL(/\/empresa\/contas-receber\?inicio=2020-01&fim=\d{4}-\d{2}&busca=Luana/)
+  // clicar no saldo mostra exatamente as contas que formam o saldo (todos os meses)
+  await saldo.getByRole('button', { name: 'R$ 6.000,00' }).click()
+  const hist = dialog(page, 'Contas a receber — Luana Martins')
+  const ht = hist.getByRole('table', { name: 'Contas a receber do cliente' })
+  await expect(ht.locator('tbody tr')).toHaveCount(3)
+  await expect(ht.locator('tbody')).toContainText('Projeto residencial (3/3)')
+  await expect(ht.locator('tfoot')).toContainText('Recebido R$ 3.000,00 · Em abertoR$ 6.000,00')
+  await hist.getByRole('link', { name: 'Abrir no Contas a Receber' }).click()
   await expect(page.getByPlaceholder(/^Buscar/)).toHaveValue('Luana Martins')
   await expect(page.getByRole('table', { name: 'Contas a Receber' }).getByTestId('parcela-info')).toHaveText([
     'Parcela 1/3', 'Parcela 2/3', 'Parcela 3/3',
   ])
+  await page.goto('/cadastros/clientes')
 
   // excluir uma parcela exclui o parcelamento todo e some do saldo do cliente
   await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')

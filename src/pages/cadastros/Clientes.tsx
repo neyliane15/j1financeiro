@@ -9,13 +9,16 @@ import {
   EmptyState,
   IconButton,
   Input,
+  Modal,
   PageHeader,
   PageSpinner,
   Select,
+  StatusBadge,
   Table,
   TBody,
   TD,
   TEmpty,
+  TFoot,
   TH,
   THead,
   TR,
@@ -45,11 +48,81 @@ import {
 
 type StatusFilter = 'todos' | ClientStatus
 
-/** Contas a Receber do cliente: todo o histórico até a última parcela, buscando pelo nome. */
-function receberLink(name: string, ultimo: string) {
-  const hoje = todayISO().slice(0, 7)
-  const fim = ultimo && ultimo.slice(0, 7) > hoje ? ultimo.slice(0, 7) : hoje
-  return `/empresa/contas-receber?${new URLSearchParams({ inicio: ALL_START, fim, busca: name })}`
+const RECEBER_SELECT =
+  'id,client_id,customer,description,amount,due_date,received_date,received_amount,status,installment_number,installment_count,business_unit_name'
+interface ReceberRow {
+  id: string
+  client_id: string | null
+  customer: string | null
+  description: string
+  amount: number
+  due_date: string
+  received_date: string | null
+  received_amount: number | null
+  status: string
+  installment_number: number | null
+  installment_count: number | null
+  business_unit_name: string | null
+}
+
+/** Histórico do cliente no Contas a Receber: exatamente as contas que formam o saldo (todos os meses e unidades). */
+function ReceberClienteModal({ client, rows, onClose }: { client: ClientView; rows: ReceberRow[]; onClose: () => void }) {
+  const recebido = rows.reduce((s, r) => s + (r.received_date ? Number(r.received_amount ?? r.amount) : 0), 0)
+  const aberto = rows.reduce((s, r) => s + (r.received_date ? 0 : Number(r.amount)), 0)
+  const fim = rows.reduce((m, r) => (r.due_date > m ? r.due_date : m), todayISO()).slice(0, 7)
+  const link = `/empresa/contas-receber?${new URLSearchParams({ inicio: ALL_START, fim, busca: client.name })}`
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={`Contas a receber — ${client.name}`}
+      description="Todas as contas deste cliente no Contas a Receber, de qualquer mês e unidade."
+      footer={
+        <>
+          <Link to={link} className="mr-auto text-sm text-muted hover:text-fg">
+            Abrir no Contas a Receber
+          </Link>
+          <Button onClick={onClose}>Fechar</Button>
+        </>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted">Nenhuma conta a receber para este cliente.</p>
+      ) : (
+        <Table aria-label="Contas a receber do cliente">
+          <THead>
+            <TR>
+              <TH>Descrição</TH>
+              <TH>Vencimento</TH>
+              <TH>Unidade</TH>
+              <TH>Situação</TH>
+              <TH align="right">Valor</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {rows.map((r) => (
+              <TR key={r.id}>
+                <TD>{r.description}</TD>
+                <TD>{formatDate(r.due_date)}</TD>
+                <TD>{r.business_unit_name ?? '—'}</TD>
+                <TD>
+                  <StatusBadge status={r.status} />
+                </TD>
+                <TD numeric>{formatBRL(r.received_date ? Number(r.received_amount ?? r.amount) : Number(r.amount))}</TD>
+              </TR>
+            ))}
+          </TBody>
+          <TFoot>
+            <TR>
+              <TD colSpan={4}>Recebido {formatBRL(recebido)} · Em aberto</TD>
+              <TD numeric>{formatBRL(aberto)}</TD>
+            </TR>
+          </TFoot>
+        </Table>
+      )}
+    </Modal>
+  )
 }
 
 export default function CadastroClientes() {
@@ -68,26 +141,24 @@ export default function CadastroClientes() {
   const [concluding, setConcluding] = useState<ClientView | null>(null)
 
   // saldo do cliente = Contas a Receber (vinculado pelo cliente/obra ou pelo nome do cliente)
-  const receivables = useTable<{
-    client_id: string | null
-    customer: string | null
-    amount: number
-    received_date: string | null
-    due_date: string
-    received_amount: number | null
-    status: string
-  }>('accounts_receivable_view', {
+  const receivables = useTable<ReceberRow>('accounts_receivable_view', {
     key: ['accounts_receivable_view', 'por-cliente'],
-    select: 'client_id,customer,amount,due_date,received_date,received_amount,status',
+    select: RECEBER_SELECT,
+    order: [{ column: 'due_date' }, { column: 'description' }],
   })
+  const [vendo, setVendo] = useState<ClientView | null>(null)
   const receberByClient = useMemo(() => {
     const byName = new Map<string, string>()
     for (const c of clients.data ?? []) if (!byName.has(normalizeText(c.name))) byName.set(normalizeText(c.name), c.id)
-    const m = new Map<string, { total: number; recebido: number; aberto: number; vencido: number; ultimo: string }>()
+    const m = new Map<
+      string,
+      { total: number; recebido: number; aberto: number; vencido: number; ultimo: string; rows: ReceberRow[] }
+    >()
     for (const r of receivables.data ?? []) {
       const id = r.client_id ?? byName.get(normalizeText(r.customer))
       if (!id) continue
-      const cur = m.get(id) ?? { total: 0, recebido: 0, aberto: 0, vencido: 0, ultimo: '' }
+      const cur = m.get(id) ?? { total: 0, recebido: 0, aberto: 0, vencido: 0, ultimo: '', rows: [] }
+      cur.rows.push(r)
       if (r.due_date > cur.ultimo) cur.ultimo = r.due_date
       const amount = Number(r.amount)
       cur.total += amount
@@ -295,13 +366,14 @@ export default function CadastroClientes() {
                           if (!rc) return <span className="text-muted">—</span>
                           return (
                             <>
-                              <Link
-                                to={receberLink(c.name, rc.ultimo)}
+                              <button
+                                type="button"
+                                onClick={() => setVendo(c)}
                                 title="Ver as contas a receber deste cliente"
                                 className={cn('font-semibold hover:underline', rc.vencido > 0 ? 'text-negative' : 'text-fg')}
                               >
                                 {formatBRL(rc.aberto)}
-                              </Link>
+                              </button>
                               <span className="block text-xs font-normal text-muted">
                                 recebido {formatBRL(rc.recebido)} de {formatBRL(rc.total)}
                               </span>
@@ -354,6 +426,13 @@ export default function CadastroClientes() {
 
       <ClientFormModal open={formOpen} onClose={() => setFormOpen(false)} client={editing} />
       <ConcludeObraDialog client={concluding} onClose={() => setConcluding(null)} />
+      {vendo && (
+        <ReceberClienteModal
+          client={vendo}
+          rows={receberByClient.get(vendo.id)?.rows ?? []}
+          onClose={() => setVendo(null)}
+        />
+      )}
       <ConfirmDialog
         open={!!deleting}
         onClose={() => setDeleting(null)}
