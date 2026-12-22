@@ -27,6 +27,8 @@ export function MoverSaidasBanner({ clientId, readOnly }: { clientId: string; re
     try {
       const { data, error } = await supabase.rpc('mover_saidas_caixa_para_orcamento', { p_client_id: clientId })
       if (error) {
+        if (/receivable_id/i.test(error.message))
+          throw new Error('Rode antes no Supabase o SQL atualizar_caixa_obra_parcelas.sql e tente de novo.')
         if (/mover_saidas_caixa_para_orcamento|function|schema cache/i.test(error.message))
           throw new Error('Rode no Supabase o SQL atualizar_saidas_para_orcamento.sql e tente de novo.')
         throw error
