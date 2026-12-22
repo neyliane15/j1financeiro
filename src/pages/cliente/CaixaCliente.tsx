@@ -30,6 +30,7 @@ import {
 import { cn } from '@/components/ui/cn'
 import { CashEntryModal } from '@/components/cliente/CashEntryModal'
 import { MiniKpi } from '@/components/cliente/MiniKpi'
+import { MoverSaidasBanner } from '@/components/cliente/MoverSaidasBanner'
 import { ClientNotFound } from '@/components/cliente/ClientNotFound'
 import { ClientSelector } from '@/components/cliente/ClientSelector'
 import { QueryError } from '@/components/cliente/QueryError'
@@ -344,6 +345,7 @@ export default function CaixaCliente() {
       />
 
       <ReadOnlyBanner client={client} />
+      <MoverSaidasBanner clientId={client.id} readOnly={readOnly} />
       <ObraPlanilhaHeader client={client} />
 
       {/* Topo estilo referência */}

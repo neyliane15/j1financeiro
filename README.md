@@ -53,7 +53,7 @@ vez, em ordem**: `0001_core.sql` → `0002_empresa.sql` → `0003_cliente.sql` �
 > [Atualizando para a Versão 2](#atualizando-para-a-versão-2).
 
 **Opção A — arquivo único (mais simples):** abra **SQL Editor → New query**,
-cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 11 migrations juntas,
+cole **todo** o conteúdo de `supabase/instalar_tudo.sql` (as 12 migrations juntas,
 já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 
 **Opção A2 — pelo painel, arquivo por arquivo:**
@@ -61,7 +61,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 2. Abra o arquivo `supabase/migrations/0001_core.sql` no GitHub/editor, copie
    **todo** o conteúdo, cole no SQL Editor e clique em **Run**. Deve aparecer
    "Success. No rows returned".
-3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006`, `0007`, `0008`, `0009`, `0010` e `0011`, nessa ordem.
+3. Repita (nova query) para `0002`, `0003`, `0004`, `0005`, `0006`, `0007`, `0008`, `0009`, `0010`, `0011` e `0012`, nessa ordem.
 4. Se algum arquivo der erro, **não** siga adiante: confira se a ordem foi
    respeitada. Rodar o mesmo arquivo duas vezes dá erro "already exists" (é
    esperado — cada arquivo só roda uma vez).
@@ -70,7 +70,7 @@ já na ordem) e clique em **Run**. Pronto — pule para o Passo 3.
 ```bash
 npx supabase login
 npx supabase link --project-ref SEU_PROJECT_REF   # o "abcd1234" da Project URL
-npx supabase db push                              # aplica 0001..0011 em ordem
+npx supabase db push                              # aplica 0001..0012 em ordem
 ```
 
 Opcional: rode `supabase/seed.sql` no SQL Editor para criar a empresa de
@@ -179,6 +179,13 @@ Em **Authentication**:
 | "Perfil não encontrado" ao entrar | Usuário criado **antes** das migrations: rode o `bootstrap_admin.sql` (para o admin) ou recrie-o pela tela Admin. |
 | Tela Admin mostra "Não foi possível contactar o servidor" | A Edge Function `admin-users` não foi publicada (Passo 3). |
 | Recarregar uma página dá 404 na Vercel | O `vercel.json` não foi enviado ao repositório. |
+
+## Atualização "Mover saídas do caixa para o Orçamento" (dez/2026)
+
+- Na Caixa da Obra e no Orçamento aparece o aviso **"Saídas fora do Orçamento"** quando há saídas lançadas direto no caixa (ex.: planilha importada antes da mudança).
+- O botão **Mover para o Orçamento** transforma todas essas saídas em itens **comprados**, com os mesmos dados. O saldo do caixa não muda.
+
+Rode **uma vez** [`supabase/atualizar_saidas_para_orcamento.sql`](supabase/atualizar_saidas_para_orcamento.sql) no SQL Editor (cole tudo → Run).
 
 ## Atualização "Tipo do cliente: Projeto ou Obra" (dez/2026)
 

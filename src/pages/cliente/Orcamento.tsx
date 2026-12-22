@@ -27,6 +27,7 @@ import {
 } from '@/components/ui'
 import { cn } from '@/components/ui/cn'
 import { BudgetItemModal } from '@/components/cliente/BudgetItemModal'
+import { MoverSaidasBanner } from '@/components/cliente/MoverSaidasBanner'
 import { ClientNotFound } from '@/components/cliente/ClientNotFound'
 import { ClientSelector } from '@/components/cliente/ClientSelector'
 import { QueryError } from '@/components/cliente/QueryError'
@@ -237,6 +238,7 @@ export default function Orcamento() {
       />
 
       <ReadOnlyBanner client={client} />
+      <MoverSaidasBanner clientId={client.id} readOnly={readOnly} />
       <ObraPlanilhaHeader client={client} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
