@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowLeft, ClipboardList, Download, FileSpreadsheet, Lock, Pencil, Plus, Search, Trash2, Upload, Wallet } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Download, FileSpreadsheet, FileText, Lock, Pencil, Plus, Search, Trash2, Upload, Wallet } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -76,6 +76,7 @@ export default function CaixaCliente() {
   const [tab, setTab] = useState<Tab>('lancamentos')
   const [importOpen, setImportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [reporting, setReporting] = useState(false)
 
   const [period, setPeriod] = useState<Period>(() => presetPeriod('ALL'))
   const [type, setType] = useState<TypeFilter>('todos')
@@ -208,6 +209,46 @@ export default function CaixaCliente() {
     }
   }
 
+  /** Relatório para o cliente: o caixa completo da obra (todos os lançamentos, saldo acumulado). */
+  async function exportRelatorio() {
+    if (!client) return
+    setReporting(true)
+    try {
+      const [{ buildRelatorioCaixa }, { default: logo }] = await Promise.all([
+        import('@/components/cliente/relatorioCaixa'),
+        import('@/assets/j1-logo.png?inline'),
+      ])
+      const doc = await buildRelatorioCaixa({
+        header: {
+          cliente: client.name,
+          obra: client.obra_name ?? '',
+          caixa: client.cash_number ?? '',
+          inicioISO: client.start_date,
+          dataISO: todayISO(),
+        },
+        entries: rows.map((r) => ({
+          entry_date: r.entry_date,
+          supplier: r.supplier,
+          category: r.category,
+          subcategory: r.subcategory,
+          description: r.description,
+          payment_method: r.payment_method,
+          entrada: r.entrada,
+          saida: r.saida,
+          caixa: r.caixa,
+          notes: r.notes,
+        })),
+        logo,
+      })
+      doc.save(`resumo-caixa-de-obra-${slugify(client.obra_name || client.name)}-${todayISO()}.pdf`)
+      toast.success('Relatório gerado.')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setReporting(false)
+    }
+  }
+
   function openNew() {
     setEditing(null)
     setModalOpen(true)
@@ -242,6 +283,15 @@ export default function CaixaCliente() {
         actions={
           <>
             <ClientSelector clients={(clients.data ?? []).filter((c) => isObra(c) || c.id === id)} currentId={id} section="caixa" />
+            <Button
+              variant="outline"
+              icon={<FileText size={16} />}
+              loading={reporting}
+              onClick={() => void exportRelatorio()}
+              title="Resumo de Caixa de Obra em PDF (todos os lançamentos) para enviar ao cliente"
+            >
+              Relatório
+            </Button>
             <div
               role="group"
               aria-label="Exportar lançamentos"

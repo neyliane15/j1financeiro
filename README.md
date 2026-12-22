@@ -188,6 +188,7 @@ Em **Authentication**:
 - O **Novo cliente** da Caixa da Obra cadastra sempre como Obra.
 - Cadastros → Clientes ganhou a coluna **Tipo** e o filtro por tipo.
 - Clientes que já existiam ficam como **Obra**.
+- **Caixa da Obra → Relatório:** gera o PDF **"Resumo de Caixa de Obra"** (logo da J1, Caixa Nº, cliente, obra, início e data) com todos os lançamentos, o saldo acumulado e os totais, pronto para enviar ao cliente. Créditos saem em negrito e saldo negativo em vermelho, como na planilha.
 
 Quem já tem a atualização "Estrelas dos fornecedores" roda **uma vez**
 [`supabase/atualizar_tipo_cliente.sql`](supabase/atualizar_tipo_cliente.sql) no SQL Editor (cole tudo → Run).
