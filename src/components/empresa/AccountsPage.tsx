@@ -125,9 +125,13 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const [costCenterFilter, setCostCenterFilter] = useState(() => params.get('centro') ?? '')
 
   const unitId = bu.selectedId
+  // Contas a Receber: se o período chega ao mês atual, inclui também os lançamentos futuros (o que ainda vai entrar)
+  const withFuture = kind === 'receber' && period.fim >= toMonthKey(new Date())
+  const rangeEnd = withFuture ? '9999-12-31' : period.end
+  const periodLabel = withFuture ? `${period.label} e próximos` : period.label
   const list = useTable<AnyAccountView>(cfg.view, {
-    key: [cfg.view, 'list', period.start, period.end, unitId],
-    range: { due_date: [period.start, period.end] },
+    key: [cfg.view, 'list', period.start, rangeEnd, unitId],
+    range: { due_date: [period.start, rangeEnd] },
     eq: unitEq(unitId),
     order: [{ column: 'due_date' }, { column: 'description' }],
   })
@@ -309,7 +313,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
           hint={
             contentFilterOn
               ? `${pluralCount(kpis.totalCount)} · ${filterLabel}`
-              : `${pluralCount(kpis.totalCount)} com vencimento em ${period.label}`
+              : `${pluralCount(kpis.totalCount)} com vencimento em ${periodLabel}`
           }
         />
         <KpiCard
@@ -332,7 +336,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       <Card>
         <CardHeader
           title="Lançamentos"
-          subtitle={`Vencimento em ${period.label}`}
+          subtitle={`Vencimento em ${periodLabel}`}
           actions={<PeriodFilter value={period} onChange={period.setPeriod} />}
         />
 

@@ -173,3 +173,18 @@ test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato
   await d.getByRole('button', { name: 'Cadastrar cliente' }).click()
   await expect(toast(page, 'Cliente de obra cadastrado e incluído na Caixa da Obra.')).toBeVisible()
 })
+
+test('Contas a Receber: período até o mês atual mostra também os lançamentos futuros', async ({ page }) => {
+  const y = new Date().getFullYear() + 1
+  const ins = await api.from('accounts_receivable').insert({
+    customer: 'Cliente Futuro', description: 'Parcela futura', amount: 1234, competence_date: `${y}-03-10`, due_date: `${y}-03-10`,
+  })
+  expect(ins.error).toBeNull()
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/empresa/contas-receber')
+  await expect(page.getByText(/^Vencimento em .* e próximos$/)).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Contas a Receber' }).getByRole('row', { name: /Parcela futura/ })).toContainText('R$ 1.234,00')
+  // período só no passado: não mostra
+  await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')
+  await expect(page.getByRole('table', { name: 'Contas a Receber' }).getByRole('row', { name: /Parcela futura/ })).toHaveCount(0)
+})
