@@ -188,3 +188,39 @@ test('Contas a Receber: período até o mês atual mostra também os lançamento
   await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')
   await expect(page.getByRole('table', { name: 'Contas a Receber' }).getByRole('row', { name: /Parcela futura/ })).toHaveCount(0)
 })
+
+test('Clientes: histórico do cliente marca parcelamento incompleto e exclui o parcelamento', async ({ page }) => {
+  const cli = await api.from('clients').insert({ name: 'Cliente Sobra', kind: 'projeto' }).select('id').single()
+  expect(cli.error).toBeNull()
+  const g1 = crypto.randomUUID()
+  const g2 = crypto.randomUUID()
+  const base = { customer: 'Cliente Sobra', competence_date: '2026-12-22', amount: 10000, installment_count: 3 }
+  const ins = await api.from('accounts_receivable').insert([
+    { ...base, description: 'Projeto (1/3)', due_date: '2026-12-22', installment_group: g1, installment_number: 1, received_date: '2026-12-22', received_amount: 10000 },
+    { ...base, description: 'Projeto (2/3)', due_date: '2027-01-22', installment_group: g1, installment_number: 2 },
+    { ...base, description: 'Projeto (3/3)', due_date: '2027-02-22', installment_group: g1, installment_number: 3 },
+    // sobra: a 1/3 deste parcelamento foi excluída
+    { ...base, description: 'Projeto (2/3)', due_date: '2027-03-15', installment_group: g2, installment_number: 2 },
+    { ...base, description: 'Projeto (3/3)', due_date: '2027-05-14', installment_group: g2, installment_number: 3 },
+  ])
+  expect(ins.error).toBeNull()
+
+  await loginAs(page, co.email, co.password, /\/empresa$/)
+  await page.goto('/cadastros/clientes')
+  const saldo = page.getByRole('table', { name: 'Clientes' }).getByRole('row', { name: /Cliente Sobra/ }).getByTestId('saldo-receber')
+  await saldo.getByRole('button', { name: 'R$ 40.000,00' }).click()
+  const hist = dialog(page, 'Contas a receber — Cliente Sobra')
+  await expect(hist.getByTestId('parcelamento-incompleto')).toHaveText([
+    'Parcelamento incompleto: 2 de 3 parcelas', 'Parcelamento incompleto: 2 de 3 parcelas',
+  ])
+  await hist.getByRole('row', { name: /15\/03\/2027/ }).getByRole('button', { name: /^Excluir/ }).click()
+  const conf = dialog(page, 'Excluir conta a receber')
+  await expect(conf).toContainText('Projeto (2/3) (15/03/2027), Projeto (3/3) (14/05/2027)')
+  await conf.getByRole('button', { name: 'Excluir 2 parcelas' }).click()
+  await expect(toast(page, '2 conta(s) excluída(s).')).toBeVisible()
+  await expect(hist.locator('tbody tr')).toHaveCount(3)
+  await expect(hist.getByTestId('parcelamento-incompleto')).toHaveCount(0)
+  await expect(hist.locator('tfoot')).toContainText('R$ 20.000,00')
+  await hist.getByRole('button', { name: 'Fechar', exact: true }).last().click()
+  await expect(saldo).toContainText('recebido R$ 10.000,00 de R$ 30.000,00')
+})

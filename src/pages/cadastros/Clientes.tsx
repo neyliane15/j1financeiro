@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Search, Trash2, UserRound, Wallet } from 'lucide-react'
 import {
   Badge,
@@ -32,6 +33,7 @@ import { SegmentedControl } from '@/components/cliente/SegmentedControl'
 import { isObra, useClients, useInvalidateCliente } from '@/components/cliente/queries'
 import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/cliente/status'
 import { matchesSearch, normalizeText } from '@/components/cliente/utils'
+import { FINANCE_KEYS } from '@/components/empresa/shared'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
 import { useBusinessUnits } from '@/components/cadastros/queries'
 import { formatBRL, formatDate, todayISO } from '@/lib/format'
@@ -49,7 +51,7 @@ import {
 type StatusFilter = 'todos' | ClientStatus
 
 const RECEBER_SELECT =
-  'id,client_id,customer,description,amount,due_date,received_date,received_amount,status,installment_number,installment_count,business_unit_name'
+  'id,client_id,customer,description,amount,due_date,received_date,received_amount,status,installment_number,installment_count,installment_group,business_unit_name'
 interface ReceberRow {
   id: string
   client_id: string | null
@@ -62,11 +64,41 @@ interface ReceberRow {
   status: string
   installment_number: number | null
   installment_count: number | null
+  installment_group: string | null
   business_unit_name: string | null
 }
 
 /** Histórico do cliente no Contas a Receber: exatamente as contas que formam o saldo (todos os meses e unidades). */
 function ReceberClienteModal({ client, rows, onClose }: { client: ClientView; rows: ReceberRow[]; onClose: () => void }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const [excluindo, setExcluindo] = useState<ReceberRow | null>(null)
+  const [busy, setBusy] = useState(false)
+  // parcelamento incompleto: alguma parcela do mesmo parcelamento foi excluída (sobra das versões antigas)
+  const porGrupo = new Map<string, number>()
+  for (const r of rows) if (r.installment_group) porGrupo.set(r.installment_group, (porGrupo.get(r.installment_group) ?? 0) + 1)
+  const incompleto = (r: ReceberRow) =>
+    !!r.installment_group && (r.installment_count ?? 0) > (porGrupo.get(r.installment_group) ?? 0)
+  const doGrupo = (r: ReceberRow) =>
+    r.installment_group ? rows.filter((x) => x.installment_group === r.installment_group) : [r]
+  async function excluir() {
+    if (!excluindo) return
+    setBusy(true)
+    try {
+      const q = supabase.from('accounts_receivable').delete()
+      const { error } = excluindo.installment_group
+        ? await q.eq('installment_group', excluindo.installment_group)
+        : await q.eq('id', excluindo.id)
+      if (error) throw error
+      await Promise.all(FINANCE_KEYS.map((k) => qc.invalidateQueries({ queryKey: k })))
+      toast.success(`${doGrupo(excluindo).length} conta(s) excluída(s).`)
+      setExcluindo(null)
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
   const recebido = rows.reduce((s, r) => s + (r.received_date ? Number(r.received_amount ?? r.amount) : 0), 0)
   const aberto = rows.reduce((s, r) => s + (r.received_date ? 0 : Number(r.amount)), 0)
   const fim = rows.reduce((m, r) => (r.due_date > m ? r.due_date : m), todayISO()).slice(0, 7)
@@ -98,18 +130,37 @@ function ReceberClienteModal({ client, rows, onClose }: { client: ClientView; ro
               <TH>Unidade</TH>
               <TH>Situação</TH>
               <TH align="right">Valor</TH>
+              <TH>
+                <span className="sr-only">Ações</span>
+              </TH>
             </TR>
           </THead>
           <TBody>
             {rows.map((r) => (
               <TR key={r.id}>
-                <TD>{r.description}</TD>
+                <TD>
+                  {r.description}
+                  {incompleto(r) && (
+                    <span className="block text-xs text-yellow" data-testid="parcelamento-incompleto">
+                      Parcelamento incompleto: {porGrupo.get(r.installment_group!)} de {r.installment_count} parcelas
+                    </span>
+                  )}
+                </TD>
                 <TD>{formatDate(r.due_date)}</TD>
                 <TD>{r.business_unit_name ?? '—'}</TD>
                 <TD>
                   <StatusBadge status={r.status} />
                 </TD>
                 <TD numeric>{formatBRL(r.received_date ? Number(r.received_amount ?? r.amount) : Number(r.amount))}</TD>
+                <TD align="right">
+                  <IconButton
+                    size="sm"
+                    label={`Excluir ${r.description}`}
+                    icon={<Trash2 size={14} />}
+                    className="hover:border-negative/50 hover:text-negative"
+                    onClick={() => setExcluindo(r)}
+                  />
+                </TD>
               </TR>
             ))}
           </TBody>
@@ -117,10 +168,32 @@ function ReceberClienteModal({ client, rows, onClose }: { client: ClientView; ro
             <TR>
               <TD colSpan={4}>Recebido {formatBRL(recebido)} · Em aberto</TD>
               <TD numeric>{formatBRL(aberto)}</TD>
+              <TD />
             </TR>
           </TFoot>
         </Table>
       )}
+      <ConfirmDialog
+        open={!!excluindo}
+        onClose={() => setExcluindo(null)}
+        onConfirm={excluir}
+        loading={busy}
+        title="Excluir conta a receber"
+        confirmLabel={excluindo && doGrupo(excluindo).length > 1 ? `Excluir ${doGrupo(excluindo).length} parcelas` : 'Excluir'}
+        message={
+          excluindo && (
+            <>
+              {doGrupo(excluindo).length > 1 ? 'Serão excluídas as parcelas deste parcelamento: ' : 'Será excluída: '}
+              <strong className="text-fg">
+                {doGrupo(excluindo)
+                  .map((x) => `${x.description} (${formatDate(x.due_date)})`)
+                  .join(', ')}
+              </strong>
+              . Esta ação não pode ser desfeita.
+            </>
+          )
+        }
+      />
     </Modal>
   )
 }
