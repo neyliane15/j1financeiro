@@ -85,16 +85,22 @@ test.describe('importar / exportar / orçamento', () => {
     await expect(d).toContainText(/Com erro\s*0/)
     await expect(d).toContainText(/Créditos\s*R\$\s*30\.000,00/)
     await expect(d).toContainText(/Débitos\s*R\$\s*5\.321,50/)
+    // saídas da planilha vão para o Orçamento como COMPRADO (e abatem o caixa)
+    await expect(d.getByTestId('destino-importacao')).toHaveText(
+      '1 entrada(s) vão para o caixa e 2 saída(s) vão para o Orçamento como itens comprados (e abatem o caixa).',
+    )
     await d.getByRole('button', { name: 'Importar 3 lançamento(s)' }).click()
-    await expect(toast(page, '3 lançamento(s) importado(s).')).toBeVisible()
+    await expect(toast(page, '1 entrada(s) no caixa e 2 saída(s) no Orçamento (comprado) importada(s).')).toBeVisible()
     await expect(d).toBeHidden()
     await expect(table(page).locator('tbody tr')).toHaveCount(3)
     expect((await rowCells(table(page).locator('tbody tr').nth(1))).slice(0, 9)).toEqual([
-      '06/01/2026', 'SILFERRO', 'MATERIAL', 'FERRO', 'FERRO / ARAME', 'PIX', '—', 'R$ 4.321,50', 'R$ 25.678,50',
+      '06/01/2026', 'SILFERRO', 'MATERIAL', 'FERRO', 'Orçamento: FERRO / ARAME Orçamento', 'PIX', '—', 'R$ 4.321,50', 'R$ 25.678,50',
     ])
-    // favorecido igual a um cadastro é vinculado
-    const { data: e1 } = await api.from('client_cash_entries').select('supplier,party_id').eq('description', 'FERRO / ARAME').single()
+    // virou item comprado do Orçamento; favorecido igual a um cadastro é vinculado
+    const { data: e1 } = await api.from('budget_items').select('status,total,subcategory,payment_method,party_id').eq('description', 'FERRO / ARAME').single()
+    expect(e1).toMatchObject({ status: 'comprado', total: 4321.5, subcategory: 'FERRO', payment_method: 'PIX' })
     expect(e1!.party_id).not.toBeNull()
+    expect((await api.from('client_cash_entries').select('id').eq('client_id', clientId).is('budget_item_id', null)).data).toHaveLength(1)
 
     // ---------- .csv (sem coluna DATA: usa a data informada) ----------
     const csv = '﻿RESUMO DE CAIXA DE OBRA\r\nCLIENTE:;Cliente Planilha\r\n\r\nFAVORECIDO;CATEGORIA;SUB-CATEGORIA;DESCRIÇÃO;PGTº;CRÉDITO;DÉBITO\r\n' +
@@ -105,7 +111,7 @@ test.describe('importar / exportar / orçamento', () => {
     await d.getByLabel('Arquivo da planilha').setInputFiles({ name: 'caixa.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
     await expect(d.getByText('A planilha não tem coluna DATA')).toBeVisible()
     await d.getByRole('button', { name: 'Importar 2 lançamento(s)' }).click()
-    await expect(toast(page, '2 lançamento(s) importado(s).')).toBeVisible()
+    await expect(toast(page, '1 entrada(s) no caixa e 1 saída(s) no Orçamento (comprado) importada(s).')).toBeVisible()
     await expect(table(page).locator('tbody tr')).toHaveCount(5)
     await expect(table(page).locator('tbody tr').nth(3)).toContainText('10/01/2026')
     await expect(table(page).locator('tfoot')).toContainText('R$ 27.718,50')

@@ -86,37 +86,65 @@ export function ImportPlanilhaModal({ open, onClose, client, currentBalance }: I
     }
   }
 
+  // entradas vão para o caixa; saídas viram itens COMPRADOS do Orçamento (que abatem o caixa)
+  const entradas = valid.filter((r) => r.type === 'entrada')
+  const saidas = valid.filter((r) => r.type === 'saida')
+
   async function handleImport() {
     if (!valid.length) return
     setSaving(true)
-    const payload = valid.map((r) => ({
+    const partyOf = (r: (typeof valid)[number]) =>
+      linkParties && r.supplier ? (partyByName.get(normalizeText(r.supplier)) ?? null) : null
+    const cashPayload = entradas.map((r) => ({
       company_id: client.company_id,
       client_id: client.id,
       entry_date: r.entry_date!,
-      type: r.type!,
+      type: 'entrada' as const,
       amount: r.amount,
       category: r.category,
       subcategory: r.subcategory || null,
       description: r.description || null,
       supplier: r.supplier || null,
-      party_id: linkParties && r.supplier ? (partyByName.get(normalizeText(r.supplier)) ?? null) : null,
+      party_id: partyOf(r),
       payment_method: r.payment_method || null,
       notes: r.notes || null,
     }))
-    let done = 0
+    const budgetPayload = saidas.map((r) => ({
+      company_id: client.company_id,
+      client_id: client.id,
+      item_date: r.entry_date!,
+      // planilha exportada pelo sistema já traz "Orçamento: …": sem repetir o prefixo
+      description: r.description.replace(/^or[çc]amento:\s*/i, '').trim() || r.subcategory || r.category,
+      category: r.category,
+      subcategory: r.subcategory || null,
+      supplier: r.supplier || null,
+      party_id: partyOf(r),
+      payment_method: r.payment_method || null,
+      notes: r.notes || null,
+      quantity: 1,
+      unit_price: r.amount,
+      status: 'comprado' as const,
+    }))
+    let doneCash = 0
+    let doneBudget = 0
     try {
-      for (let i = 0; i < payload.length; i += CHUNK) {
-        const { error } = await supabase.from('client_cash_entries').insert(payload.slice(i, i + CHUNK))
+      for (let i = 0; i < cashPayload.length; i += CHUNK) {
+        const { error } = await supabase.from('client_cash_entries').insert(cashPayload.slice(i, i + CHUNK))
         if (error) throw error
-        done += Math.min(CHUNK, payload.length - i)
+        doneCash += Math.min(CHUNK, cashPayload.length - i)
+      }
+      for (let i = 0; i < budgetPayload.length; i += CHUNK) {
+        const { error } = await supabase.from('budget_items').insert(budgetPayload.slice(i, i + CHUNK))
+        if (error) throw error
+        doneBudget += Math.min(CHUNK, budgetPayload.length - i)
       }
       await invalidate()
-      toast.success(`${done} lançamento(s) importado(s).`)
+      toast.success(importMessage(doneCash, doneBudget))
       reset()
       onClose()
     } catch (err) {
-      if (done) await invalidate()
-      toast.error(`${done ? `${done} importado(s); ` : ''}erro: ${getErrorMessage(err)}`)
+      if (doneCash || doneBudget) await invalidate()
+      toast.error(`${doneCash || doneBudget ? `${importMessage(doneCash, doneBudget)} ` : ''}Erro: ${getErrorMessage(err)}`)
     } finally {
       setSaving(false)
     }
@@ -229,6 +257,11 @@ export function ImportPlanilhaModal({ open, onClose, client, currentBalance }: I
                 </strong>
               </span>
             </div>
+            <p className="rounded-sub border border-brand/40 bg-brand-soft px-4 py-2.5 text-sm text-fg" data-testid="destino-importacao">
+              <strong>{entradas.length}</strong> entrada(s) vão para o <strong>caixa</strong> e{' '}
+              <strong>{saidas.length}</strong> saída(s) vão para o <strong>Orçamento</strong> como itens{' '}
+              <strong>comprados</strong> (e abatem o caixa).
+            </p>
             <Switch
               checked={linkParties}
               onChange={setLinkParties}
@@ -317,4 +350,13 @@ function Stat({ label, value, tone }: { label: string; value: string; tone: stri
       <p className={cn('mt-1 text-lg font-semibold tabular-nums', tone)}>{value}</p>
     </div>
   )
+}
+
+/** "2 entrada(s) no caixa e 3 saída(s) no Orçamento (comprado)." */
+export function importMessage(entradas: number, saidas: number): string {
+  const parts = [
+    entradas ? `${entradas} entrada(s) no caixa` : '',
+    saidas ? `${saidas} saída(s) no Orçamento (comprado)` : '',
+  ].filter(Boolean)
+  return `${parts.join(' e ')} importada(s).`
 }
