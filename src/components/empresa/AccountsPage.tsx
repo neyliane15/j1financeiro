@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertCircle, CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileDown, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -37,6 +37,7 @@ import type { Category, Client } from '@/lib/types'
 import { bankLabel, isBankDebit, needsBank } from '@/lib/payment'
 import { installmentPlan } from '@/lib/installments'
 import { BusinessUnitSwitcher } from './BusinessUnitSwitcher'
+import { PayablesPdfModal } from './PayablesPdfModal'
 import {
   BankAccountSelect,
   BusinessUnitSelect,
@@ -120,6 +121,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
   const [categoryFilter, setCategoryFilter] = useState('')
   const [partyFilter, setPartyFilter] = useState('')
   const [subcategoryFilter, setSubcategoryFilter] = useState('')
+  const [pdfOpen, setPdfOpen] = useState(false)
   const [costCenterFilter, setCostCenterFilter] = useState(() => params.get('centro') ?? '')
 
   const unitId = bu.selectedId
@@ -274,11 +276,28 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
         title={cfg.title}
         subtitle={bu.selected ? `${cfg.subtitle} · ${bu.selected.name}` : bu.isNoUnit ? `${cfg.subtitle} · sem unidade` : cfg.subtitle}
         actions={
-          <Button icon={<Plus size={16} />} onClick={() => setEditing('new')}>
-            {cfg.newLabel}
-          </Button>
+          <>
+            {kind === 'pagar' && (
+              <Button variant="outline" icon={<FileDown size={16} />} onClick={() => setPdfOpen(true)}>
+                Baixar PDF
+              </Button>
+            )}
+            <Button icon={<Plus size={16} />} onClick={() => setEditing('new')}>
+              {cfg.newLabel}
+            </Button>
+          </>
         }
       />
+      {kind === 'pagar' && (
+        <PayablesPdfModal
+          open={pdfOpen}
+          onClose={() => setPdfOpen(false)}
+          defaultStart={period.start}
+          defaultEnd={period.end}
+          unitFilter={unitEq(unitId)}
+          unitName={bu.selected?.name ?? (bu.isNoUnit ? 'sem unidade' : undefined)}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
