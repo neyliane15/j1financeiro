@@ -128,6 +128,13 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await expect(saldo).toContainText('R$ 6.000,00')
   await expect(saldo).toContainText('recebido R$ 3.000,00 de R$ 9.000,00')
   await expect(saldo).toContainText('vencido R$ 6.000,00')
+  // clicar no saldo abre o Contas a Receber do cliente com todas as parcelas
+  await saldo.getByRole('link', { name: 'R$ 6.000,00' }).click()
+  await expect(page).toHaveURL(/\/empresa\/contas-receber\?inicio=2020-01&fim=\d{4}-\d{2}&busca=Luana/)
+  await expect(page.getByPlaceholder(/^Buscar/)).toHaveValue('Luana Martins')
+  await expect(page.getByRole('table', { name: 'Contas a Receber' }).getByTestId('parcela-info')).toHaveText([
+    'Parcela 1/3', 'Parcela 2/3', 'Parcela 3/3',
+  ])
 
   // excluir uma parcela exclui o parcelamento todo e some do saldo do cliente
   await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')

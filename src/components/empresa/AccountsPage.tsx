@@ -117,7 +117,7 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
       { replace: true },
     )
 
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => params.get('busca') ?? '')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [partyFilter, setPartyFilter] = useState('')
   const [subcategoryFilter, setSubcategoryFilter] = useState('')

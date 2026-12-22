@@ -31,7 +31,8 @@ import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/c
 import { matchesSearch, normalizeText } from '@/components/cliente/utils'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
 import { useBusinessUnits } from '@/components/cadastros/queries'
-import { formatBRL, formatDate } from '@/lib/format'
+import { formatBRL, formatDate, todayISO } from '@/lib/format'
+import { ALL_START } from '@/hooks/usePeriod'
 import { useTable } from '@/hooks/useSupabaseQuery'
 import { getErrorMessage, supabase } from '@/lib/supabase'
 import {
@@ -43,6 +44,13 @@ import {
 } from '@/lib/types'
 
 type StatusFilter = 'todos' | ClientStatus
+
+/** Contas a Receber do cliente: todo o histórico até a última parcela, buscando pelo nome. */
+function receberLink(name: string, ultimo: string) {
+  const hoje = todayISO().slice(0, 7)
+  const fim = ultimo && ultimo.slice(0, 7) > hoje ? ultimo.slice(0, 7) : hoje
+  return `/empresa/contas-receber?${new URLSearchParams({ inicio: ALL_START, fim, busca: name })}`
+}
 
 export default function CadastroClientes() {
   const toast = useToast()
@@ -65,20 +73,22 @@ export default function CadastroClientes() {
     customer: string | null
     amount: number
     received_date: string | null
+    due_date: string
     received_amount: number | null
     status: string
   }>('accounts_receivable_view', {
     key: ['accounts_receivable_view', 'por-cliente'],
-    select: 'client_id,customer,amount,received_date,received_amount,status',
+    select: 'client_id,customer,amount,due_date,received_date,received_amount,status',
   })
   const receberByClient = useMemo(() => {
     const byName = new Map<string, string>()
     for (const c of clients.data ?? []) if (!byName.has(normalizeText(c.name))) byName.set(normalizeText(c.name), c.id)
-    const m = new Map<string, { total: number; recebido: number; aberto: number; vencido: number }>()
+    const m = new Map<string, { total: number; recebido: number; aberto: number; vencido: number; ultimo: string }>()
     for (const r of receivables.data ?? []) {
       const id = r.client_id ?? byName.get(normalizeText(r.customer))
       if (!id) continue
-      const cur = m.get(id) ?? { total: 0, recebido: 0, aberto: 0, vencido: 0 }
+      const cur = m.get(id) ?? { total: 0, recebido: 0, aberto: 0, vencido: 0, ultimo: '' }
+      if (r.due_date > cur.ultimo) cur.ultimo = r.due_date
       const amount = Number(r.amount)
       cur.total += amount
       if (r.received_date) cur.recebido += Number(r.received_amount ?? amount)
@@ -285,9 +295,13 @@ export default function CadastroClientes() {
                           if (!rc) return <span className="text-muted">—</span>
                           return (
                             <>
-                              <span className={cn('font-semibold', rc.vencido > 0 ? 'text-negative' : 'text-fg')}>
+                              <Link
+                                to={receberLink(c.name, rc.ultimo)}
+                                title="Ver as contas a receber deste cliente"
+                                className={cn('font-semibold hover:underline', rc.vencido > 0 ? 'text-negative' : 'text-fg')}
+                              >
                                 {formatBRL(rc.aberto)}
-                              </span>
+                              </Link>
                               <span className="block text-xs font-normal text-muted">
                                 recebido {formatBRL(rc.recebido)} de {formatBRL(rc.total)}
                               </span>
