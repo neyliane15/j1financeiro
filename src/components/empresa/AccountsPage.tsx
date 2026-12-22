@@ -248,10 +248,12 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
         .eq('id', id),
     )
   }, FINANCE_KEYS)
-  const deleteMut = useInvalidatingMutation(
-    async (id: string) => unwrap(await supabase.from(cfg.table).delete().eq('id', id)),
-    FINANCE_KEYS,
-  )
+  // conta parcelada: excluir uma parcela exclui todas as parcelas do mesmo parcelamento
+  const deleteMut = useInvalidatingMutation(async (row: AccountRow) => {
+    const q = supabase.from(cfg.table).delete()
+    unwrap(await (row.installment_group ? q.eq('installment_group', row.installment_group) : q.eq('id', row.id)))
+  }, FINANCE_KEYS)
+  const deletingGroup = !!deleting?.installment_group && (deleting.installment_count ?? 0) > 1
 
   const hasFilters = !!(search || status || categoryFilter || subcategoryFilter || partyFilter || costCenterFilter)
   const filterLabel = [
@@ -682,21 +684,29 @@ export function AccountsPage({ kind }: { kind: AccountsKind }) {
         open={!!deleting}
         title={`Excluir ${cfg.entity}`}
         message={
-          deleting && (
+          deleting &&
+          (deletingGroup ? (
+            <>
+              <strong className="text-fg">{deleting.description}</strong> é a parcela {deleting.installment_number}/
+              {deleting.installment_count}. Serão excluídas{' '}
+              <strong className="text-fg">todas as {deleting.installment_count} parcelas</strong> deste recebimento
+              (inclusive as já recebidas). Esta ação não pode ser desfeita.
+            </>
+          ) : (
             <>
               Deseja excluir <strong className="text-fg">{deleting.description}</strong> ({formatBRL(deleting.amount)})?
               Esta ação não pode ser desfeita.
             </>
-          )
+          ))
         }
-        confirmLabel="Excluir"
+        confirmLabel={deletingGroup ? `Excluir ${deleting?.installment_count} parcelas` : 'Excluir'}
         loading={deleteMut.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
           if (!deleting) return
           try {
-            await deleteMut.mutateAsync(deleting.id)
-            toast.success('Lançamento excluído.')
+            await deleteMut.mutateAsync(deleting)
+            toast.success(deletingGroup ? `${deleting.installment_count} parcelas excluídas.` : 'Lançamento excluído.')
             setDeleting(null)
           } catch (e) {
             toast.error(friendlyError(e))
@@ -1108,9 +1118,13 @@ export function AccountFormModal({
             <p className="mb-2 text-sm text-muted">
               {plan.length}× · competência {formatDate(form.competence_date)} (DRE: {formatBRL(form.amount ?? 0)})
             </p>
-            <p className="mb-2 text-xs text-muted">Escolha a data de vencimento de cada parcela (sugestão: uma por mês).</p>
+            <p className="mb-2 text-xs text-muted">
+              A 1ª parcela vence no 1º vencimento acima. Escolha a data das demais (sugestão: uma por mês).
+            </p>
             <ul className="grid grid-cols-1 gap-x-6 gap-y-2 text-[13px] tabular-nums sm:grid-cols-2" data-testid="plano-parcelas">
-              {plan.map((p, i) => (
+              {plan.slice(1).map((p, j) => {
+                const i = j + 1
+                return (
                 <li key={i} className="flex items-center justify-between gap-3">
                   <span className="w-12 shrink-0 text-muted">
                     {i + 1}/{plan.length}
@@ -1121,15 +1135,15 @@ export function AccountFormModal({
                     value={p.due_date}
                     onChange={(e) => {
                       const v = e.target.value
-                      if (i === 0) set('due_date', v)
-                      else setDueOverrides((o) => ({ ...o, [i]: v }))
+                      setDueOverrides((o) => ({ ...o, [i]: v }))
                       setErrors((x) => ({ ...x, installments: undefined }))
                     }}
                     className="h-9 min-w-0 flex-1 rounded-field border border-edge bg-card px-3 text-[13px] text-fg focus:border-brand focus:outline-none [color-scheme:dark]"
                   />
                   <span className="shrink-0">{formatBRL(p.amount)}</span>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </div>
         )}

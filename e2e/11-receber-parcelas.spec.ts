@@ -67,9 +67,10 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await d.getByLabel(/^Competência/).fill('2025-01-15')
   await expect(d.getByLabel(/^Valor total/)).toBeVisible()
   const plano = d.getByTestId('plano-parcelas')
-  await expect(plano.locator('li')).toHaveText(['1/3R$ 3.000,00', '2/3R$ 3.000,00', '3/3R$ 3.000,00'])
+  // a 1ª parcela usa o "1º vencimento" de cima; só as demais aparecem no plano
+  await expect(plano.locator('li')).toHaveText(['2/3R$ 3.000,00', '3/3R$ 3.000,00'])
+  await expect(plano.getByLabel('Vencimento da parcela 1')).toHaveCount(0)
   // datas sugeridas mês a mês; o usuário escolhe a de cada parcela
-  await expect(plano.getByLabel('Vencimento da parcela 1')).toHaveValue('2025-01-31')
   await expect(plano.getByLabel('Vencimento da parcela 2')).toHaveValue('2025-02-28')
   await expect(plano.getByLabel('Vencimento da parcela 3')).toHaveValue('2025-03-31')
   await plano.getByLabel('Vencimento da parcela 2').fill('2025-02-10')
@@ -127,6 +128,19 @@ test('Contas a Receber: parcelas — DRE com o total na competência, fluxo com 
   await expect(saldo).toContainText('R$ 6.000,00')
   await expect(saldo).toContainText('recebido R$ 3.000,00 de R$ 9.000,00')
   await expect(saldo).toContainText('vencido R$ 6.000,00')
+
+  // excluir uma parcela exclui o parcelamento todo e some do saldo do cliente
+  await page.goto('/empresa/contas-receber?inicio=2025-01&fim=2025-03')
+  await page.getByRole('table', { name: 'Contas a Receber' }).getByRole('row', { name: /Projeto residencial \(2\/3\)/ })
+    .getByRole('button', { name: 'Excluir' }).click()
+  const del = page.getByRole('dialog').filter({ hasText: 'todas as 3 parcelas' })
+  await del.getByRole('button', { name: 'Excluir 3 parcelas' }).click()
+  await expect(toast(page, '3 parcelas excluídas.')).toBeVisible()
+  expect((await api.from('accounts_receivable').select('id').ilike('description', 'Projeto residencial%')).data).toEqual([])
+  await page.goto('/cadastros/clientes')
+  await expect(
+    page.getByRole('table', { name: 'Clientes' }).getByRole('row', { name: /Luana Martins/ }).getByTestId('saldo-receber'),
+  ).toHaveText('—')
 })
 
 test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato', async ({ page }) => {

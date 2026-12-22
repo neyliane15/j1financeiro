@@ -195,7 +195,7 @@ Rode **uma vez** [`supabase/atualizar_saidas_para_orcamento.sql`](supabase/atual
 - O **Novo cliente** da Caixa da Obra cadastra sempre como Obra.
 - Cadastros → Clientes ganhou a coluna **Tipo** e o filtro por tipo.
 - Clientes que já existiam ficam como **Obra**.
-- **Contas a Receber → Parcelas:** cada parcela tem a sua data de vencimento, escolhida pelo usuário (o sistema sugere uma por mês).
+- **Contas a Receber → Parcelas:** a 1ª parcela vence no "1º vencimento"; as demais têm a data escolhida pelo usuário (o sistema sugere uma por mês). Excluir uma parcela exclui todas as parcelas do mesmo recebimento (e o saldo do cliente em Cadastros → Clientes acompanha).
 - **Cadastros → Clientes:** a coluna **Saldo a receber** mostra o que o cliente ainda deve no Contas a Receber (em aberto, recebido de total e vencido).
 - **Importar planilha (Caixa da Obra):** as **entradas** vão para o caixa e as **saídas** viram itens **comprados** no **Orçamento**, que abatem o caixa automaticamente.
 - **Caixa da Obra → Relatório:** gera o PDF **"Resumo de Caixa de Obra"** (logo da J1, Caixa Nº, cliente, obra, início e data) com todos os lançamentos, o saldo acumulado e os totais, pronto para enviar ao cliente. Créditos saem em negrito e saldo negativo em vermelho, como na planilha.
