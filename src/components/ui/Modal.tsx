@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useId, useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from './cn'
@@ -30,7 +30,8 @@ export function Modal({
   closeOnOverlay = true,
   className,
 }: ModalProps) {
-  useEffect(() => {
+  // layout effect: o Esc já funciona no 1º paint do modal (sem janela em que a tecla se perca)
+  useLayoutEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
