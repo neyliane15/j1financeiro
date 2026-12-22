@@ -40,7 +40,7 @@ import { CustosJ1Panel } from '@/components/cliente/CustosJ1Panel'
 import { ParcelasAReceber } from '@/components/cliente/ParcelasAReceber'
 import { ImportPlanilhaModal } from '@/components/cliente/ImportPlanilhaModal'
 import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
-import { useClientCash, useInvalidateCliente, useObraCosts } from '@/components/cliente/queries'
+import { isObra, useClientCash, useInvalidateCliente, useObraCosts } from '@/components/cliente/queries'
 import { clientStatus } from '@/components/cliente/status'
 import type { PlanilhaExportHeader } from '@/components/cliente/planilha'
 import { useClientRoute } from '@/components/cliente/useClientRoute'
@@ -241,7 +241,7 @@ export default function CaixaCliente() {
         subtitle={client.address || 'Entradas e saídas da obra'}
         actions={
           <>
-            <ClientSelector clients={clients.data ?? []} currentId={id} section="caixa" />
+            <ClientSelector clients={(clients.data ?? []).filter((c) => isObra(c) || c.id === id)} currentId={id} section="caixa" />
             <div
               role="group"
               aria-label="Exportar lançamentos"

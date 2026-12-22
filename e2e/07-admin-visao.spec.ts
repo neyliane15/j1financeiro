@@ -232,7 +232,7 @@ test('admin cadastra cliente na empresa ativa (sem escolher empresa no modal)', 
   await expect(d.getByLabel('Empresa')).toHaveCount(0)
   await d.getByLabel(/^Nome do cliente/).fill('Obra do admin')
   await d.getByRole('button', { name: 'Cadastrar cliente' }).click()
-  await expect(toast(page, 'Cliente cadastrado.')).toBeVisible()
+  await expect(toast(page, 'Cliente de obra cadastrado e incluído na Caixa da Obra.')).toBeVisible()
   const { client } = await signedClient(X.email, X.password)
   const c = await client.from('clients').select('company_id').eq('name', 'Obra do admin')
   expect(c.data).toEqual([{ company_id: X.companyId }])

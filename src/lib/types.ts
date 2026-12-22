@@ -551,7 +551,12 @@ export interface ObraCost {
   total_aportes: number
 }
 
+export type ClientKind = 'projeto' | 'obra'
+export const CLIENT_KIND_LABEL: Record<ClientKind, string> = { projeto: 'Projeto', obra: 'Obra' }
+
 export interface Client {
+  /** projeto (J1 Arquitetura, sem caixa) ou obra (J1 Engenharia, Caixa da Obra); antes da 0011: undefined = obra */
+  kind?: ClientKind
   status: ClientStatus
   obra_name: string | null
   start_date: ISODate | null

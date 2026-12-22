@@ -31,7 +31,7 @@ import { ClientNotFound } from '@/components/cliente/ClientNotFound'
 import { ClientSelector } from '@/components/cliente/ClientSelector'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
-import { useBudgetItems, useInvalidateCliente } from '@/components/cliente/queries'
+import { isObra, useBudgetItems, useInvalidateCliente } from '@/components/cliente/queries'
 import { useClientRoute } from '@/components/cliente/useClientRoute'
 import { ObraPlanilhaHeader, ReadOnlyBanner, isReadOnlyClient } from '@/components/cliente/ObraHeader'
 import { matchesSearch, pct } from '@/components/cliente/utils'
@@ -220,7 +220,7 @@ export default function Orcamento() {
         subtitle={client.address || 'Itens comprados para a obra'}
         actions={
           <>
-            <ClientSelector clients={clients.data ?? []} currentId={id} section="orcamento" />
+            <ClientSelector clients={(clients.data ?? []).filter((c) => isObra(c) || c.id === id)} currentId={id} section="orcamento" />
             <Link
               to={`/cliente/${client.id}/caixa`}
               className="inline-flex h-10 items-center gap-2 rounded-full border border-edge px-5 text-sm font-medium text-fg transition-colors hover:bg-hover"

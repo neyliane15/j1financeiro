@@ -133,5 +133,5 @@ test('Caixa da Obra: nome do cliente já existente é sugerido e copia o contato
   await page.screenshot({ path: 'docs/screenshots/23-novo-cliente-sugestao.png' })
   await d.getByLabel('Obra', { exact: true }).fill('Reforma Luana')
   await d.getByRole('button', { name: 'Cadastrar cliente' }).click()
-  await expect(toast(page, 'Cliente cadastrado.')).toBeVisible()
+  await expect(toast(page, 'Cliente de obra cadastrado e incluído na Caixa da Obra.')).toBeVisible()
 })

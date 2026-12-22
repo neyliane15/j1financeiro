@@ -20,7 +20,7 @@ import { ClientFormModal } from '@/components/cliente/ClientFormModal'
 import { HatchBar } from '@/components/cliente/HatchBar'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
-import { useClients, useInvalidateCliente } from '@/components/cliente/queries'
+import { isObra, useClients, useInvalidateCliente } from '@/components/cliente/queries'
 import { ConcludeObraDialog, ObraStatusMenu, clientStatus, isOpenStatus } from '@/components/cliente/status'
 import { initials, matchesSearch, pct } from '@/components/cliente/utils'
 import { useBusinessUnits } from '@/components/cadastros/queries'
@@ -45,7 +45,8 @@ export default function Clientes() {
   const [concluding, setConcluding] = useState<ClientView | null>(null)
 
   const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data])
-  const all = useMemo(() => clients.data ?? [], [clients.data])
+  // só clientes de OBRA entram na Caixa da Obra (projetos ficam em Cadastros → Clientes)
+  const all = useMemo(() => (clients.data ?? []).filter(isObra), [clients.data])
   // página principal: só obras ativas e em andamento (concluídas/inativas ficam no Arquivo de obras)
   const open = useMemo(() => all.filter((c) => isOpenStatus(clientStatus(c))), [all])
   const archivedCount = all.length - open.length
@@ -277,7 +278,7 @@ export default function Clientes() {
         )}
       </div>
 
-      <ClientFormModal open={formOpen} onClose={() => setFormOpen(false)} client={editing} />
+      <ClientFormModal open={formOpen} onClose={() => setFormOpen(false)} client={editing} fixedKind="obra" />
       <ConcludeObraDialog client={concluding} onClose={() => setConcluding(null)} />
 
       <ConfirmDialog

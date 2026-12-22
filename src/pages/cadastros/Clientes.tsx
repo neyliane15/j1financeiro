@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Pencil, Plus, Search, Trash2, UserRound, Wallet } from 'lucide-react'
 import {
+  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -25,14 +26,20 @@ import { rememberClient } from '@/components/layout/nav'
 import { ClientFormModal } from '@/components/cliente/ClientFormModal'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
-import { useClients, useInvalidateCliente } from '@/components/cliente/queries'
+import { isObra, useClients, useInvalidateCliente } from '@/components/cliente/queries'
 import { ConcludeObraDialog, ObraStatusMenu, clientStatus } from '@/components/cliente/status'
 import { matchesSearch } from '@/components/cliente/utils'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
 import { useBusinessUnits } from '@/components/cadastros/queries'
 import { formatBRL, formatDate } from '@/lib/format'
 import { getErrorMessage, supabase } from '@/lib/supabase'
-import { CLIENT_STATUS_LABEL, type ClientStatus, type ClientView } from '@/lib/types'
+import {
+  CLIENT_KIND_LABEL,
+  CLIENT_STATUS_LABEL,
+  type ClientKind,
+  type ClientStatus,
+  type ClientView,
+} from '@/lib/types'
 
 type StatusFilter = 'todos' | ClientStatus
 
@@ -44,6 +51,7 @@ export default function CadastroClientes() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusFilter>('todos')
   const [unit, setUnit] = useState('')
+  const [kind, setKind] = useState<'' | ClientKind>('')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ClientView | null>(null)
   const [deleting, setDeleting] = useState<ClientView | null>(null)
@@ -53,7 +61,13 @@ export default function CadastroClientes() {
   const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data])
   const all = useMemo(() => clients.data ?? [], [clients.data])
   const counts = useMemo(() => {
-    const m: Record<StatusFilter, number> = { todos: all.length, ativo: 0, em_andamento: 0, concluido: 0, inativo: 0 }
+    const m: Record<StatusFilter, number> = {
+      todos: all.length,
+      ativo: 0,
+      em_andamento: 0,
+      concluido: 0,
+      inativo: 0,
+    }
     for (const c of all) m[clientStatus(c)]++
     return m
   }, [all])
@@ -62,11 +76,12 @@ export default function CadastroClientes() {
     () =>
       all
         .filter((c) => status === 'todos' || clientStatus(c) === status)
+        .filter((c) => !kind || (c.kind ?? 'obra') === kind)
         .filter((c) => !unit || (unit === '-' ? !c.business_unit_id : c.business_unit_id === unit))
         .filter((c) =>
           matchesSearch(search, c.name, c.obra_name, c.cash_number, c.document, c.email, c.phone, c.address),
         ),
-    [all, status, unit, search],
+    [all, status, unit, search, kind],
   )
 
   function openNew() {
@@ -94,7 +109,7 @@ export default function CadastroClientes() {
     <div>
       <PageHeader
         title="Clientes"
-        subtitle="Cadastro de clientes e obras (status, caixa nº, unidade de negócio)"
+        subtitle="Clientes de projeto (J1 Arquitetura) e de obra (J1 Engenharia, com Caixa da Obra)"
         actions={
           <Button icon={<Plus size={16} />} onClick={openNew}>
             Novo cliente
@@ -124,6 +139,18 @@ export default function CadastroClientes() {
               containerClassName="sm:w-72"
               className="rounded-full"
             />
+            <Select
+              aria-label="Filtrar por tipo"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as '' | ClientKind)}
+              placeholder="Projetos e obras"
+              options={[
+                { value: 'projeto', label: 'Projetos' },
+                { value: 'obra', label: 'Obras' },
+              ]}
+              containerClassName="sm:w-44"
+              className="rounded-full"
+            />
             {(units.data?.length ?? 0) > 0 && (
               <Select
                 aria-label="Filtrar por unidade"
@@ -131,7 +158,10 @@ export default function CadastroClientes() {
                 onChange={(e) => setUnit(e.target.value)}
                 placeholder="Todas as unidades"
                 options={[
-                  ...(units.data ?? []).map((u) => ({ value: u.id, label: u.name })),
+                  ...(units.data ?? []).map((u) => ({
+                    value: u.id,
+                    label: u.name,
+                  })),
                   { value: '-', label: 'Sem unidade' },
                 ]}
                 containerClassName="sm:w-52"
@@ -161,7 +191,8 @@ export default function CadastroClientes() {
             <THead>
               <tr>
                 <TH>Cliente</TH>
-                <TH>Obra</TH>
+                <TH>Tipo</TH>
+                <TH>Obra / projeto</TH>
                 <TH>Caixa Nº</TH>
                 <TH>Início</TH>
                 <TH>Status</TH>
@@ -175,21 +206,31 @@ export default function CadastroClientes() {
             </THead>
             <TBody>
               {filtered.length === 0 ? (
-                <TEmpty colSpan={9}>Nenhum cliente corresponde aos filtros.</TEmpty>
+                <TEmpty colSpan={10}>Nenhum cliente corresponde aos filtros.</TEmpty>
               ) : (
                 filtered.map((c) => {
                   const u = c.business_unit_id ? unitById.get(c.business_unit_id) : undefined
+                  const obra = isObra(c)
                   return (
                     <TR key={c.id}>
                       <TD className="min-w-[180px]">
                         <span className="font-medium">{c.name}</span>
-                        {c.document && <span className="mt-0.5 block text-xs tabular-nums text-muted">{c.document}</span>}
+                        {c.document && (
+                          <span className="mt-0.5 block text-xs tabular-nums text-muted">{c.document}</span>
+                        )}
+                      </TD>
+                      <TD>
+                        <Badge variant={obra ? 'comprado' : 'warning'}>{CLIENT_KIND_LABEL[c.kind ?? 'obra']}</Badge>
                       </TD>
                       <TD className="min-w-[120px]">
                         {c.obra_name || <span className="text-muted">—</span>}
-                        {c.address && <span className="mt-0.5 block max-w-[220px] truncate text-xs text-muted">{c.address}</span>}
+                        {c.address && (
+                          <span className="mt-0.5 block max-w-[220px] truncate text-xs text-muted">{c.address}</span>
+                        )}
                       </TD>
-                      <TD className="whitespace-nowrap tabular-nums">{c.cash_number || <span className="text-muted">—</span>}</TD>
+                      <TD className="whitespace-nowrap tabular-nums">
+                        {c.cash_number || <span className="text-muted">—</span>}
+                      </TD>
                       <TD className="whitespace-nowrap tabular-nums">
                         {c.start_date ? formatDate(c.start_date) : <span className="text-muted">—</span>}
                         {c.end_date && <span className="block text-xs text-muted">até {formatDate(c.end_date)}</span>}
@@ -204,19 +245,21 @@ export default function CadastroClientes() {
                         {!c.phone && !c.email && <span className="text-muted">—</span>}
                       </TD>
                       <TD numeric className={cn('font-semibold', c.saldo < 0 ? 'text-negative' : 'text-fg')}>
-                        {formatBRL(c.saldo)}
+                        {obra ? formatBRL(c.saldo) : <span className="font-normal text-muted">—</span>}
                       </TD>
                       <TD align="right" className="whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
-                          <Link
-                            to={`/cliente/${c.id}/caixa`}
-                            onClick={() => rememberClient(c.id)}
-                            aria-label={`Caixa de ${c.name}`}
-                            title="Abrir caixa"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge text-fg transition-colors hover:bg-hover"
-                          >
-                            <Wallet size={14} />
-                          </Link>
+                          {obra && (
+                            <Link
+                              to={`/cliente/${c.id}/caixa`}
+                              onClick={() => rememberClient(c.id)}
+                              aria-label={`Caixa de ${c.name}`}
+                              title="Abrir caixa"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge text-fg transition-colors hover:bg-hover"
+                            >
+                              <Wallet size={14} />
+                            </Link>
+                          )}
                           <IconButton
                             size="sm"
                             label={`Editar ${c.name}`}

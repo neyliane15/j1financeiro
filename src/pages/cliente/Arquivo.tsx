@@ -7,7 +7,7 @@ import { cn } from '@/components/ui/cn'
 import { rememberClient } from '@/components/layout/nav'
 import { QueryError } from '@/components/cliente/QueryError'
 import { SegmentedControl } from '@/components/cliente/SegmentedControl'
-import { useClients } from '@/components/cliente/queries'
+import { isObra, useClients } from '@/components/cliente/queries'
 import { ConcludeObraDialog, ObraStatusMenu, clientStatus, isOpenStatus } from '@/components/cliente/status'
 import { durationLabel, matchesSearch } from '@/components/cliente/utils'
 import { UnitBadge } from '@/components/cadastros/UnitBadge'
@@ -28,7 +28,7 @@ export default function Arquivo() {
   const [concluding, setConcluding] = useState<ClientView | null>(null)
 
   const unitById = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, u])), [units.data])
-  const all = useMemo(() => clients.data ?? [], [clients.data])
+  const all = useMemo(() => (clients.data ?? []).filter(isObra), [clients.data])
   const counts = useMemo(
     () => ({
       concluido: all.filter((c) => clientStatus(c) === 'concluido').length,

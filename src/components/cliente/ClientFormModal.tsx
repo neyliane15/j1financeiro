@@ -12,7 +12,15 @@ import { useBusinessUnits } from '@/components/cadastros/queries'
 import { PartyCombobox } from '@/components/cadastros/PartyCombobox'
 import { useTable } from '@/hooks/useSupabaseQuery'
 import { todayISO } from '@/lib/format'
-import { CLIENT_STATUS_LABEL, CLIENT_STATUS_ORDER, type Client, type ClientStatus } from '@/lib/types'
+import {
+  CLIENT_KIND_LABEL,
+  CLIENT_STATUS_LABEL,
+  CLIENT_STATUS_ORDER,
+  type Client,
+  type ClientKind,
+  type ClientStatus,
+} from '@/lib/types'
+import { SegmentedControl } from './SegmentedControl'
 import { useClients, useInvalidateCliente } from './queries'
 import { clientStatus } from './status'
 import { EMAIL_RE, formatDocument, formatPhone, isValidDocumentLength, normalizeText } from './utils'
@@ -23,9 +31,12 @@ export interface ClientFormModalProps {
   /** cliente para edição; null/undefined = novo */
   client?: Client | null
   onSaved?: (client: Client) => void
+  /** tipo fixo (a Caixa da Obra só cadastra OBRA) */
+  fixedKind?: ClientKind
 }
 
 interface FormState {
+  kind: ClientKind
   name: string
   obra_name: string
   document: string
@@ -41,6 +52,7 @@ interface FormState {
 }
 
 const empty: FormState = {
+  kind: 'obra',
   name: '',
   obra_name: '',
   document: '',
@@ -66,7 +78,16 @@ export function nextCashNumber(used: (string | null | undefined)[]): string {
 
 const orNull = (s: string) => (s.trim() ? s.trim() : null)
 
-export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormModalProps) {
+/** Unidade de cada tipo: Projeto → J1 Arquitetura; Obra → J1 Engenharia. */
+export function unitForKind<U extends { name: string; description?: string | null }>(
+  units: U[],
+  kind: ClientKind,
+): U | undefined {
+  const re = kind === 'projeto' ? /arquitet/i : /engenhar/i
+  return units.find((u) => re.test(u.name)) ?? units.find((u) => re.test(u.description ?? ''))
+}
+
+export function ClientFormModal({ open, onClose, client, onSaved, fixedKind }: ClientFormModalProps) {
   const toast = useToast()
   // empresa ativa: a do usuário ou, para o admin, a selecionada no topo
   const { activeCompanyId } = useAuth()
@@ -126,6 +147,7 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
     setForm(
       client
         ? {
+            kind: client.kind ?? 'obra',
             name: client.name,
             obra_name: client.obra_name ?? '',
             document: client.document ?? '',
@@ -139,23 +161,39 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
             cash_number: client.cash_number ?? '',
             business_unit_id: client.business_unit_id ?? '',
           }
-        : { ...empty, start_date: todayISO() },
+        : { ...empty, kind: fixedKind ?? 'obra', start_date: todayISO() },
     )
-  }, [open, client])
+  }, [open, client, fixedKind])
 
-  // novo cliente: sugere Caixa Nº e a unidade "Arquitetura" (obras)
+  // novo cliente: unidade pelo tipo (Projeto → Arquitetura, Obra → Engenharia) e Caixa Nº só para obra
   useEffect(() => {
     if (!open || client) return
     setForm((f) => ({
       ...f,
-      cash_number: f.cash_number || (clients.data ? nextCashNumber(clients.data.map((c) => c.cash_number)) : ''),
-      business_unit_id:
-        f.business_unit_id ||
-        (activeUnits.find((u) => /arquitetura|obra/i.test(`${u.name} ${u.description ?? ''}`)) ?? activeUnits[0])?.id ||
-        '',
+      cash_number:
+        f.kind === 'obra'
+          ? f.cash_number || (clients.data ? nextCashNumber(clients.data.map((c) => c.cash_number)) : '')
+          : '',
+      business_unit_id: unitForKind(activeUnits, f.kind)?.id || f.business_unit_id || activeUnits[0]?.id || '',
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, client, clients.data, units.data])
+  }, [open, client, clients.data, units.data, form.kind])
+
+  const kindUnit = unitForKind(activeUnits, form.kind)
+  function chooseKind(kind: ClientKind) {
+    setForm((f) => ({
+      ...f,
+      kind,
+      business_unit_id: unitForKind(activeUnits, kind)?.id || f.business_unit_id,
+      cash_number:
+        kind === 'projeto'
+          ? ''
+          : f.cash_number ||
+            client?.cash_number ||
+            (clients.data ? nextCashNumber(clients.data.map((c) => c.cash_number)) : ''),
+    }))
+    setErrors((e) => ({ ...e, business_unit_id: undefined }))
+  }
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -185,6 +223,7 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
     }
     setSaving(true)
     const payload = {
+      kind: form.kind,
       name: form.name.trim(),
       document: orNull(form.document),
       email: orNull(form.email)?.toLowerCase() ?? null,
@@ -194,8 +233,13 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       obra_name: orNull(form.obra_name),
       status: form.status,
       start_date: form.start_date || null,
-      end_date: form.status === 'concluido' ? form.end_date || todayISO() : form.status === 'inativo' ? form.end_date || null : null,
-      cash_number: orNull(form.cash_number),
+      end_date:
+        form.status === 'concluido'
+          ? form.end_date || todayISO()
+          : form.status === 'inativo'
+            ? form.end_date || null
+            : null,
+      cash_number: form.kind === 'projeto' ? null : orNull(form.cash_number),
       business_unit_id: form.business_unit_id || null,
     }
     try {
@@ -208,7 +252,13 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
             .single()
       const saved = unwrap<Client>(res)
       await invalidate()
-      toast.success(editing ? 'Cliente atualizado.' : 'Cliente cadastrado.')
+      toast.success(
+        editing
+          ? 'Cliente atualizado.'
+          : form.kind === 'obra'
+            ? 'Cliente de obra cadastrado e incluído na Caixa da Obra.'
+            : 'Cliente de projeto cadastrado.',
+      )
       onSaved?.(saved)
       onClose()
     } catch (err) {
@@ -223,7 +273,7 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       open={open}
       onClose={saving ? () => {} : onClose}
       title={editing ? 'Editar cliente' : 'Novo cliente'}
-      description="Dados do cliente e da obra."
+      description={form.kind === 'projeto' ? 'Dados do cliente e do projeto.' : 'Dados do cliente e da obra.'}
       size="lg"
       footer={
         <>
@@ -237,6 +287,33 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
       }
     >
       <form id="client-form" onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          {fixedKind && !editing ? (
+            <p className="rounded-sub bg-subtle px-4 py-2.5 text-sm text-muted">
+              Tipo: <strong className="text-fg">{CLIENT_KIND_LABEL[fixedKind]}</strong>
+              {kindUnit ? ` · ${kindUnit.name}` : ''} — entra direto na Caixa da Obra.
+            </p>
+          ) : (
+            <>
+              <p className="mb-1.5 text-sm font-medium text-fg">Tipo</p>
+              <SegmentedControl<ClientKind>
+                label="Tipo"
+                size="md"
+                value={form.kind}
+                onChange={chooseKind}
+                options={[
+                  { value: 'projeto', label: 'Projeto' },
+                  { value: 'obra', label: 'Obra' },
+                ]}
+              />
+              <p className="mt-1.5 text-xs text-muted" data-testid="tipo-hint">
+                {form.kind === 'projeto'
+                  ? `Projeto vai para ${kindUnit?.name ?? 'J1 Arquitetura'} e não tem caixa.`
+                  : `Obra vai para ${kindUnit?.name ?? 'J1 Engenharia'} e entra direto na Caixa da Obra.`}
+              </p>
+            </>
+          )}
+        </div>
         <PartyCombobox
           label="Nome do cliente"
           required
@@ -252,19 +329,21 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
           placeholder="Ex.: Residência Silva"
         />
         <Input
-          label="Obra"
+          label={form.kind === 'projeto' ? 'Projeto' : 'Obra'}
           value={form.obra_name}
           onChange={(e) => set('obra_name', e.target.value)}
           maxLength={160}
           placeholder="Ex.: Cambôinhas"
         />
-        <Input
-          label="Caixa Nº"
-          value={form.cash_number}
-          onChange={(e) => set('cash_number', e.target.value)}
-          maxLength={20}
-          placeholder="001"
-        />
+        {form.kind === 'obra' && (
+          <Input
+            label="Caixa Nº"
+            value={form.cash_number}
+            onChange={(e) => set('cash_number', e.target.value)}
+            maxLength={20}
+            placeholder="001"
+          />
+        )}
         <Select
           label="Unidade de negócio"
           required={hasUnits}
@@ -273,24 +352,27 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
           error={errors.business_unit_id}
           placeholder={hasUnits ? 'Selecione' : 'Nenhuma unidade cadastrada'}
           options={activeUnits.map((u) => ({ value: u.id, label: u.name }))}
-          disabled={!hasUnits}
+          disabled={!hasUnits || (!!kindUnit && form.business_unit_id === kindUnit.id)}
+          hint={
+            kindUnit && form.business_unit_id === kindUnit.id
+              ? `Definida pelo tipo (${CLIENT_KIND_LABEL[form.kind]}).`
+              : undefined
+          }
         />
         <Select
-          label="Status da obra"
+          label={form.kind === 'projeto' ? 'Status do projeto' : 'Status da obra'}
           value={form.status}
           onChange={(e) => {
             const v = e.target.value as ClientStatus
             set('status', v)
             if (v === 'concluido' && !form.end_date) set('end_date', todayISO())
           }}
-          options={CLIENT_STATUS_ORDER.map((st) => ({ value: st, label: CLIENT_STATUS_LABEL[st] }))}
+          options={CLIENT_STATUS_ORDER.map((st) => ({
+            value: st,
+            label: CLIENT_STATUS_LABEL[st],
+          }))}
         />
-        <Input
-          label="Início"
-          type="date"
-          value={form.start_date}
-          onChange={(e) => set('start_date', e.target.value)}
-        />
+        <Input label="Início" type="date" value={form.start_date} onChange={(e) => set('start_date', e.target.value)} />
         {form.status === 'concluido' && (
           <Input
             label="Conclusão"
@@ -326,7 +408,7 @@ export function ClientFormModal({ open, onClose, client, onSaved }: ClientFormMo
           placeholder="cliente@email.com"
         />
         <Input
-          label="Endereço da obra"
+          label={form.kind === 'projeto' ? 'Endereço' : 'Endereço da obra'}
           containerClassName="sm:col-span-2"
           value={form.address}
           onChange={(e) => set('address', e.target.value)}

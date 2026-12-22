@@ -28,8 +28,12 @@ function normalizeClient(c: ClientView): ClientView {
     custos_j1: num(c.custos_j1),
     custo_total_obra: c.custo_total_obra === undefined || c.custo_total_obra === null ? num(c.total_saidas) : num(c.custo_total_obra),
     status: c.status ?? (c.active ? 'ativo' : 'inativo'),
+    kind: c.kind ?? 'obra',
   }
 }
+
+/** Cliente de obra (aparece na Caixa da Obra); projetos ficam só em Cadastros → Clientes. */
+export const isObra = (c: { kind?: string | null }) => (c.kind ?? 'obra') === 'obra'
 
 /** Lista de clientes/obras (clients_view) ordenada por nome. */
 export function useClients() {
